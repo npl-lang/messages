@@ -1,0 +1,436 @@
+# npl-messages 完整实现清单（自包含穷尽版）
+
+> 本文把 `docs/PLAN.md` 展开为：**每个文件写什么、每个函数做什么、用什么用例验证**。
+> 本文自包含：XMPP 全部细节内联在 §9，不依赖其他文档。
+> 状态：`TESTED` 单测通过；`BUILT` 编译通过未端到端验证；`STUB` 桩；`TODO` 未实现。
+> 完成判定见 §24。**没有用例或期望值的条目不合格。**
+
+---
+
+## 0. 通用约定
+
+- 语言：NPL（R7RS-small 基础，但 NPL 支持的所有构造都可用：`(npl match)`、`(npl record)`、`(npl format)`、`(npl keyword)` 等）。
+- 金额/精确值：精确整数或有理数或 `(npl decimal)`，禁止 inexact 参与精确语义。
+- 时间：UTC epoch 毫秒整数。ID：`(npl uuid)` v7 文本。布尔落库 `0/1`。
+- XML：禁 DTD/注释/PI；stanza 默认上限 64 KiB、深度 32、属性 64。
+- 错误 stanza 类型：`cancel`/`continue`/`modify`/`auth`。
+- 每个条目必须给出：函数签名 → 作用 → 用例（输入 → 期望输出）。
+
+---
+
+## 1. 根包 `messages/*`
+
+### 1.1 `lib/messages/config.sld` — `TESTED`
+- `config? obj` → 是否配置记录。
+- `default-config` → 默认配置：`domain=localhost`、`data-dir=./data`、`db-driver=sqlite3`、`db-dsn=./data/messages.db`、`log-level=info`、`xmpp-port=5222`、`http-host=127.0.0.1`、`http-port=8080`。
+- `config-from-alist al` → 规范化 S 表达式配置为内部点对 alist；支持 `(db (driver X) (dsn Y))`、`(xmpp (port N))`、`(http (host H) (port P))`。
+- `load-config path` → 读文件；`path=#f` 或文件不存在时用默认；应用环境变量覆盖。
+- `config-ref cfg key [default]` → 通用取值。
+- `config-domain/data-dir/driver/dsn/log-level/xmpp-port/http-host/http-port cfg` → 字段访问器。
+- `config->alist cfg` → 内部 alist。
+- `config-valid? cfg` → 域名非空、driver∈{sqlite3,postgresql}、端口 1..65535。
+- 环境变量：`MESSAGES_DOMAIN`、`MESSAGES_DATA_DIR`、`MESSAGES_DB_DRIVER`、`MESSAGES_DB_DSN`、`MESSAGES_LOG_LEVEL`、`MESSAGES_XMPP_PORT`、`MESSAGES_HTTP_HOST`、`MESSAGES_HTTP_PORT`。
+- 用例（`tests/config.scm`）：默认值断言；嵌套 db/xmpp 解析；无文件加载；`config-valid?` 为真。
+
+### 1.2 `lib/messages/context.sld` — `TESTED`
+- `make-context config hooks` → 组装 ctx（now 过程、logger、storage/jobs 占位）。
+- `context-domain ctx` → config 里的域名。
+- `context-now ctx` → 当前 UTC epoch 毫秒。
+- `context-log ctx severity message . fields` → 级别过滤后输出。
+- `make-default-logger level` → 生成 logger。
+- `context-config/hooks/storage/set-storage!/jobs/set-jobs!` → 访问器。
+- 用例（`tests/smoke.scm`）：domain=`localhost`；`context-now > 0`。
+
+### 1.3 `lib/messages/hooks.sld` — `TESTED`
+- `make-hooks` → 空总线（sync/after-commit 两张表）。
+- `hook-register! hooks phase event proc` → phase∈{`sync`,`after-commit`}，按注册顺序追加。
+- `hook-emit! hooks phase event . args` → 顺序调用，返回结果列表。
+- `hook-count hooks phase event` → 订阅数。
+- `hook-clear! hooks` → 清空。
+- 用例（`tests/hooks.scm`）：两个 sync hook 顺序与返回值；after-commit 隔离；未知事件返回 `()`；清空后计数 0。
+
+### 1.4 `lib/messages/lifecycle.sld` — `TESTED`
+- `make-supervisor` → 空 supervisor。
+- `supervisor-register! sup name start-thunk stop-thunk` → 注册组件。
+- `supervisor-start! sup` → 顺序启动；异常回滚已启动组件并置 `failed`。
+- `supervisor-stop! sup` → 逆序停止，单个异常吞掉。
+- `supervisor-state/components` → 访问器。
+- 用例（`tests/smoke.scm`）：启动顺序 `(b a)`；停止顺序 `(stop-a stop-b b a)`；状态 `running→stopped`。
+
+### 1.5 `lib/messages/bridge.sld` — `BUILT`
+- `bridge-rules` → 规则 alist：
+  `follow-remote-same-software→roster-subscription-both`、
+  `follow-remote-pure-ap→microblog-contact-only`、
+  `follow-remote-pure-xmpp→roster-only`、
+  `post-public→create-note-as-public`、
+  `post-followers-only→create-note-to-followers`、
+  `reply→create-note-in-reply-to`、`like→like`、`announce→announce`、
+  `retract→delete-tombstone`、`edit→update-note`、`media→document-attachment`。
+- `bridge-translate . args` → `TODO`，P3 实现：XMPP↔AP 事件翻译、ID 映射、防回环。
+- 用例（`tests/smoke.scm`）：规则首项；P3 补 ID 映射与防回环用例。
+
+### 1.6 `lib/messages/cli.sld` — `BUILT`
+- `parse-cli args` → 识别 `--config PATH`、`--config=PATH`、`-v/--verbose`、`-h/--help`、`-V/--version`、`--`；首个非选项为命令，其余为 `rest`。
+- `cli-command/config-path/verbose?/help?/version?/rest cli` → 访问器。
+- `cli-usage` → 帮助文本。
+- 用例（`tests/cli.scm` `TODO`）：各选项；`--` 终止；未知选项报错；命令与 rest 分离。
+
+### 1.7 `lib/messages/app.sld` — `TESTED`
+- `run-app cli` → 配置校验后分发 `doctor`/`migrate`/`serve`/`worker`/`admin`。
+- `cmd-doctor cfg` → 检查配置、域名、crypto、TLS、SQLite、DB 连接、迁移版本；输出 `[OK]/[FAIL]`。
+- `cmd-migrate cfg` → 执行迁移并打印版本。
+- `cmd-serve cfg` → 迁移、建指标/健康、启动 `http-serve`。
+- `make-handler cfg metrics health st` → 路由 `GET /`、`/healthz`、`/readyz`、`/metrics`；404 兜底；包 `security-headers`。
+- `request-path req` → 去掉 query。
+- `text-response status reason body type` → 构造响应。
+- `cmd-not-ready cmd phase` → 未实现命令提示。
+- 用例（`scripts/run-server-test.sh` 实测）：`/` 200 含 `npl-messages P0`；`/healthz` 200 且 body `{"status":"ok"}`；`/readyz` 200 `ready`；`/metrics` 200 含 `http_requests_total`；`/nope` 404；响应头含三个安全头。
+
+### 1.8 `src/main.scm` — `BUILT`
+- 入口：解析参数；`--help`/`--version` 短路；`run-app` 返回值决定退出码。
+- 用例：`npl run messages doctor` 退出 0；未知命令非 0（`TODO`）。
+
+### 1.9 `tests/*.scm`
+- `tests/config.scm` — `TESTED`，见 §1.1。
+- `tests/hooks.scm` — `TESTED`，见 §1.3。
+- `tests/smoke.scm` — `TESTED`，见 §1.2/§1.4/§1.5。
+- `tests/cli.scm` — `TODO`，见 §1.6。
+
+---
+
+## 2. `pkgs/storage/`
+
+### 2.1 `lib/storage/dialect.sld` — `TESTED`
+- `dialect-sqlite` / `dialect-postgresql` → 方言记录。
+- `dialect-by-name name` → `sqlite|sqlite3|postgresql|postgres` → 方言。
+- `placeholder d` → sqlite `?`，PG `$`。
+- `rewrite-placeholders d sql` → PG 把 `?` 改写为 `$n`，跳过字符串字面量中的 `?`。
+- `upsert-clause conflict-cols update-cols` → `ON CONFLICT (...) DO UPDATE SET ...`。
+- `bool->int b` / `int->bool n` → 布尔与整数互转。
+- `now-ms` → UTC epoch 毫秒。
+- `sqlite-pragmas` → WAL/foreign_keys/synchronous/busy_timeout 语句列表。
+- 用例（`tests/dialect.scm`）：`?→$1,$2` 且跳过 `'a?b'`；upsert 字符串；布尔往返。
+
+### 2.2 `lib/storage/migration-data.sld` — `BUILT`（生成物）
+- `migration-records` → `(version name sql)` 列表，由 `scripts/gen-migrations.scm` 生成。
+- 用例：生成幂等（`TODO`）。
+
+### 2.3 `lib/storage/migrations.sld` — `TESTED`
+- `migration?`、`migration-version/name/sql m`。
+- `migration-list` → 全部迁移记录。
+- `migrations-up-to n` → 版本 ≤ n 的迁移。
+- 用例（`tests/migrations.scm`）：版本 4 存在；`migrations-up-to 2` 返回 2 条。
+
+### 2.4 `lib/storage/db.sld` — `TESTED`
+- `open-storage driver dsn` → SQLite 应用 pragmas；PG 调 `dbi-open 'postgresql`（需先注册驱动）。
+- `close-storage st`。
+- `migrate! st` → 事务内按版本执行迁移并写 `schema_migrations`。
+- `store-version st` → 当前最大版本。
+- `db-health st` → `SELECT 1` 是否成功。
+- 内部 `migration-applied? conn v`。
+- 用例（`tests/migrations.scm`）：版本 4；重复迁移幂等；health 真；accounts 表存在；版本表 4 行。
+
+### 2.5 `migrations/0001..0004.sql` — `TESTED`
+- `0001_schema_migrations.sql`：版本表。
+- `0002_accounts.sql`：accounts（domain+username 唯一）。
+- `0003_jobs.sql`：jobs + `jobs_ready_idx`。
+- `0004_audit_log.sql`：audit_log。
+- 用例：见 §2.4；登记表 `docs/schema-migrations.md`。
+
+### 2.6 `scripts/gen-migrations.scm` — `BUILT`
+- `ends-with? s suffix`、`sql-files`、`entry-from-file f`、`version<?`、`insert-sorted`、`sort-entries`、`generate!`。
+- 用例：生成物与 SQL 源一致（`TODO`）。
+
+### 2.7 待补文件
+| 文件 | 函数 → 作用 | 用例 |
+| --- | --- | --- |
+| `lib/storage/pool.sld` | `make-pool` 建池；`pool-acquire`/`pool-release` 借还；`pool-close-all` 关闭 | 并发借还、上限、断线重连 |
+| `lib/storage/retry.sld` | `with-retry` 包装事务；`retryable? err` 按 SQLSTATE 判断 | 40001 重试、23505 不重试 |
+| `lib/storage/blob.sld` | `blob-put` 写文件；`blob-get`；`blob-delete` | 哈希分桶、去重、删除 |
+| `tests/pool.scm` / `tests/retry.scm` / `tests/blob.scm` | — | 各自用例 |
+
+---
+
+## 3. `pkgs/jobs/`
+
+### 3.1 `lib/jobs/queue.sld` — `TESTED`
+- `enqueue! st queue kind payload [opts]` → 写 jobs 行（id=uuid v7、state=pending、run_at、max_attempts）。
+- `claim! st worker queue` → 事务内取最早 `pending AND run_at<=now`，置 running + 30s 租约，返回 id。
+- `ack! st id` → 置 done、清锁。
+- `fail! st id error-msg` → attempts+1；达 max 进 dead，否则回 pending 并设退避 run_at。
+- `backoff-ms attempts` → 1s 起指数退避，封顶 1h。
+- `job-count st state` → 指定状态数量。
+- 用例（`tests/queue.scm`）：入队 2 → pending=2；认领 → running=1；ack → done=1；fail → pending=1；`backoff-ms 2=2000`。
+
+### 3.2 待补文件
+| 文件 | 函数 → 作用 | 用例 |
+| --- | --- | --- |
+| `lib/jobs/worker.sld` | `make-worker`；`worker-start!`/`worker-stop!`；`poll-loop` | 启停、优雅退出 |
+| `lib/jobs/lease.sld` | `expire-leases!`；`requeue-expired` | 租约超时重回 pending |
+| `lib/jobs/dead-letter.sld` | `dead-letter-list`；`retry-dead` | 死信列表与重试 |
+| `tests/worker.scm` / `tests/lease.scm` | — | 端到端处理、租约竞争 |
+
+---
+
+## 4. `pkgs/testkit/`
+
+- `lib/testkit/clock.sld` — `TESTED`：`real-now-ms`、`clock-now c`、`make-fake-clock [t]`、`fake-clock?`、`fake-clock-now/set!/advance!`。用例 `tests/clock.scm`：初始 1000；+250→1250；set 5000；real>0。
+- `lib/testkit/db.sld` — `TESTED`：`make-test-db`（内存 SQLite+迁移）、`with-test-db proc`。用例 `tests/db.scm`：health 真、版本 4、版本表 4 行。
+- `lib/testkit/fixtures.sld` — `BUILT`：`fixture-root`（参数）、`fixture-path name`、`fixture-string name`。用例 `tests/fixtures.scm` `TODO`。
+- 待补：`lib/testkit/fake-dns.sld`（`make-fake-resolver`）、`lib/testkit/fake-tls.sld`、`lib/testkit/xmpp-client.sld`、`tests/fixtures/*.xml`。
+
+---
+
+## 5. `pkgs/telemetry/`
+
+- `lib/telemetry/metrics.sld` — `TESTED`：`make-metrics`、`metric-register! reg name type help`、`metric-inc!`、`metric-set!`、`metric-get`、`metrics->alist`、`metrics->prometheus`。用例 `tests/metrics.scm`：gauge=12、counter=5、alist 顺序、Prometheus 文本非空。
+- `lib/telemetry/health.sld` — `TESTED`：`make-health`、`health-set! h name ok? detail`、`health-get`、`health-ok?`、`health->alist`、`health-failures`。用例 `tests/health.scm`：空健康；设置失败项；恢复。
+- `lib/telemetry/log.sld` — `BUILT`：`make-logger level [port]`、`log! logger sev msg . fields`、`logger-level`。用例 `tests/log.scm` `TODO`：JSON 字段、级别过滤。
+- 待补：`lib/telemetry/audit.sld`（`audit-record!`、`audit-query`）、`lib/telemetry/trace.sld`（`with-correlation-id`）、`tests/audit.scm`。
+
+---
+
+## 6. `pkgs/dns/`
+
+- `lib/dns/wire.sld` — `TESTED`：`type-a/ns/cname/txt/aaaa/srv`、`class-in`、`encode-query name qtype [id]`、`parse-name bv offset`→`(values name next)`（压缩指针）、`decode-response bv`→`(values id flags answers)`、`ip4->string`、`ip6->string`、`a/aaaa-rdata->string`、`txt-rdata->strings`、`srv-rdata->record`。用例 `tests/wire.scm`：查询 id/flags；合成响应 1 条 A 记录；IP/TXT 转换。
+- `lib/dns/resolver.sld` — `TESTED`：`default-servers`（读 resolv.conf，回退 8.8.8.8）、`make-resolver [opts]`、`resolver-resolve res name type`（缓存→UDP 查询→解析→缓存）、`resolver-cache-get/put!/clear!`、`query-once`。用例 `tests/resolver.scm`：缓存命中/未命中/清空；真实查询 `tests/resolver-live.scm` `TODO`。
+
+---
+
+## 7. `pkgs/web/`
+
+- `lib/web/router.sld` — `BUILT`：`make-router`、`router-add! r method pattern handler`（`{name}` 捕获）、`router-match r method path`→`(values handler params)`、`router-routes`。用例 `tests/router.scm`：`/users/{name}` 匹配 GET/POST、params、DELETE 不匹配、路由数 2。
+- `lib/web/middleware.sld` — `BUILT`：`wrap-middleware handler middlewares`、`body-limit max`（超限 413）、`rate-limit max per-key`（超限 429）、`security-headers [extra]`（加三个安全头）。用例 `tests/middleware.scm`：直通 200；限流第二次 429；CSP 头存在。
+- `lib/web/fetch.sld` — `BUILT`：`private-host? host`、`safe-url? url`（仅 http/https、无 userinfo、非私网）、`safe-fetch url [opts]`（禁自动重定向）、`fetch-json resp`。用例 `tests/fetch.scm`：公网允许、localhost/127/192.168/10/userinfo/ftp 拒绝。
+- `lib/web/sse.sld` — `BUILT`：`parse-sse-events text`→事件 alist 列表。用例 `tests/sse.scm`：两事件、字段值、注释忽略。
+- 待补：`lib/web/server.sld`（`start-server`/`stop-server`/`make-app`）、`lib/web/multipart.sld`（`parse-multipart`/`validate-part`）、`lib/web/sanitize.sld`（`sanitize-html`）、`lib/web/websocket.sld`（`ws-upgrade`/`ws-frame->bytes`）、`lib/web/upload.sld`（`issue-slot`/`validate-upload`）、`tests/sanitize.scm`。
+
+---
+
+## 8. `pkgs/dbi-postgresql/`
+
+- `lib/dbi-postgresql/driver.sld` — `STUB`：`postgresql-available?`、`register-postgresql-driver!`；DBI 操作抛「未接入 libpq」。
+- `src/postgres_bridge.c` — `STUB`：`npl_pg_available`、`npl_pg_open`。
+- `CMakeLists.txt` — `BUILT`：`find_package(PostgreSQL QUIET)`；无 libpq 构建桩库。
+- 待补：`npl_pg_close/exec/prepare/bind/step/colnames/changes/lastid/error_info`；`dbi-driver-set-error-info!` SQLSTATE 映射；`tests/postgres.scm`（双后端契约）。
+
+---
+
+## 9. `pkgs/xmpp/` — 全部细节（内联）
+
+### 9.1 `lib/xmpp/xmlstream.sld` — `TODO`
+- `make-stream-parser limits` → parser；limits：`max-stanza-bytes=65536`、`max-depth=32`、`max-attrs=64`。
+- `feed! parser bv` → 增量解析，返回新 stanza 列表。
+- `next-stanza parser` → SXML 结构。
+- `stream-open attrs` → 校验 `to`/`version='1.0'`/命名空间；错误 `host-unknown`/`invalid-from`/`bad-format`。
+- `stream-close` / `reset-parser! parser`（STARTTLS 后重置）。
+- `serialize-stanza sxml` → bytevector，转义 `&<>"'`。
+- 用例 `tests/xmlstream.scm`：合法流头；逐字节喂入等价整块；DTD/注释/深度 33/65 KiB/非法 UTF-8 拒绝；序列化往返。
+
+### 9.2 `lib/xmpp/jid.sld` — `TODO`
+- `string->jid s`（localpart `UsernameCaseMapped`、resource `OpaqueString`、domain IDNA2008）、`jid->string`、`jid-bare/full/domain/localpart/resource`、`jid=?`、`valid-jid?`、`valid-domain?`、`precis-prepare profile s`、`idna-to-ascii domain`。
+- 用例 `tests/jid.scm`：`User@Example.COM/Resource`→`user@example.com/Resource`；resource 大小写保留；`straße.de`→`xn--strae-oqa.de`；同形字符不合并；空格/空 label/超长拒绝。
+
+### 9.3 `lib/xmpp/stanza.sld` — `TODO`
+- `make-message/make-iq/make-presence attrs children`、`stanza-type/id/from/to/lang`、`validate-stanza s`、`stanza-error original condition type`、`stream-error condition`。
+- 用例 `tests/stanza.scm`：三种 stanza 合法/非法；错误类型映射；`id`/`from`/`to` 保留。
+
+### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TODO`
+- `advertise-sasl ctx`、`sasl-select offered`、`sasl-step session data`→`(values continue? response)`。
+- `scram-client-first user nonce gs2`、`scram-server-first stored nonce salt iters gs2`、`scram-client-final`、`scram-server-final`、`scram-verify stored auth-message proof`、`scram-username-escape/unescape`。
+- `channel-binding tls-session`→`tls-server-end-point` 或 `tls-exporter`；`plain-allowed? ctx`。
+- 机制优先级：`SCRAM-SHA-256-PLUS > SCRAM-SHA-1-PLUS > SCRAM-SHA-256 > SCRAM-SHA-1 > EXTERNAL > PLAIN`。
+- 用例 `tests/scram.scm`：RFC 5802 向量（user/pencil/nonce `fyko+d2lbbFgONRv9qkxdawL`/salt `QSXCR+Q6sek8bf92`/i=4096）；RFC 7677 向量；PLUS 的 `c=base64(gs2+cbind)`；重放 nonce/错误 proof 拒绝；PLAIN 非 TLS 拒绝；未知用户耗时相近。
+
+### 9.5 `lib/xmpp/bind.sld` — `TODO`
+- `bind-request resource`、`bind-result full-jid`、`bind-error conflict|bad-request`、`choose-resource policy`。
+- 用例：客户端给/不给 resource；`reject`→`conflict`；`override`；绑定后 full JID 写 session。
+
+### 9.6 `lib/xmpp/sm.sld` — `TODO`
+- `sm-enable`/`sm-enabled`/`sm-handle`/`sm-ack h`/`sm-request`/`sm-resume`/`sm-failed`。
+- 状态：`accepted→running→resume→resumed|failed`。
+- 用例：序号递增、ack 丢包恢复、非法 h 拒绝、resume TTL 过期 `sm-failed`。
+
+### 9.7 `lib/xmpp/errors.sld` — `TODO`
+- stanza 条件→类型全表：`bad-request/modify`、`conflict/cancel`、`feature-not-implemented/cancel`、`forbidden/auth`、`gone/cancel`、`internal-server-error/cancel`、`item-not-found/cancel`、`jid-malformed/modify`、`not-acceptable/modify`、`not-allowed/cancel`、`not-authorized/auth`、`payment-required/auth`、`recipient-unavailable/wait`、`redirect/modify`、`registration-required/auth`、`remote-server-not-found/cancel`、`remote-server-timeout/wait`、`resource-constraint/wait`、`service-unavailable/cancel`、`subscription-required/auth`、`undefined-condition/cancel`、`unexpected-request/wait`。
+- 流错误条件全表：`bad-format`、`bad-namespace-prefix`、`conflict`、`connection-timeout`、`host-gone`、`host-unknown`、`improper-stream-header`、`invalid-from`、`invalid-namespace`、`invalid-xml`、`not-authorized`、`policy-violation`、`remote-connection-failed`、`reset`、`resource-constraint`、`restricted-xml`、`see-other-host`、`system-shutdown`、`undefined-condition`、`unsupported-encoding`、`unsupported-feature`、`unsupported-stanza-type`、`unsupported-version`。
+- `stanza-error original condition type [text]`、`stream-error condition [text]`、`condition->http-like code`。
+- 用例 `tests/errors.scm`：上表逐条往返；未知条件→`undefined-condition`。
+
+### 9.8 `lib/xmpp/stream-features.sld` — `TODO`
+- `features-for ctx phase` → 按 `pre-tls`/`post-tls`/`post-sasl`/`post-bind` 返回 features（STARTTLS、SASL、bind、SM、disco）。
+- 用例：阶段顺序；TLS 后不再广播 STARTTLS。
+
+### 9.9 `lib/xmpp/xep/*.sld` — `TODO`（每个统一导出 `encode-<xep>`/`decode-<xep>`/`feature-ns`/`disco-features`）
+逐项（NS → 函数 → 用例）：
+1. `ping.sld` — `urn:xmpp:ping` → `encode-ping`/`decode-ping`/`handle-ping` → ping 回 result；`type=set` 拒绝。
+2. `disco.sld` — `http://jabber.org/protocol/disco#info|items` → `encode-disco-info`/`disco-info-for`/`disco-items-page` → 必需 feature；节点不存在 `item-not-found`；分页。
+3. `csi.sld` — `urn:xmpp:csi:0` → `csi-active`/`csi-inactive` → inactive 压制非关键 presence。
+4. `last-activity.sld` — `jabber:iq:last` → `last-activity-for` → 在线 0、离线秒数。
+5. `time.sld` — `urn:xmpp:time` → `entity-time-response` → `<tzo>+00:00</tzo>`/`<utc>`。
+6. `version.sld` — `jabber:iq:version` → `version-response` → 产品名/版本。
+7. `ibbr.sld` — `jabber:iq:register` → `register-form`/`handle-register` → 关闭时 `service-unavailable`。
+8. `blocking.sld` — `urn:xmpp:blocking` → `block-add/remove`/`block-list`/`is-blocked?` → 屏蔽后不投递。
+9. `caps.sld` — `http://jabber.org/protocol/caps` → `caps-ver features`=base64(SHA-1(排序 feature 拼接))、`caps-parse`/`caps-cache-get/put` → 规范示例一致。
+10. `receipts.sld` — `urn:xmpp:receipts` → `receipt-request`/`receipt-response` → 回执送达。
+11. `chatstate.sld` — `http://jabber.org/protocol/chatstates` → `chatstate-parse`/`validate` → 五状态合法、非法拒绝。
+12. `correction.sld` — `urn:xmpp:message-correct:0` → `correction-validate`/`apply-correction` → replace 指向存在 stanza。
+13. `markers.sld` — `urn:xmpp:chat-markers:0` → `marker-parse`/`marker-validate` → 引用有效、幂等。
+14. `ids.sld` — `urn:xmpp:sid:0` → `origin-id`/`stanza-id`/`sid-for` → MAM 结果携带 stanza-id。
+15. `retraction.sld` — `urn:xmpp:retract:0` → `retract-message`/`apply-retraction` → 仅自己消息、超时拒绝。
+16. `reactions.sld` — `urn:xmpp:reactions:0` → `reactions-parse`/`reactions-toggle` → 每用户一次、计数。
+17. `reply.sld` — `urn:xmpp:reply:0` → `reply-to`/`validate-reply` → 指向有效消息、不循环。
+18. `encryption-marker.sld` — `urn:xmpp:eme:0` → `encryption-marker?`/`strip-for-search` → 密文不索引。
+19. `rsm.sld` — `http://jabber.org/protocol/rsm` → `rsm-parse`/`rsm-apply`/`rsm-result` → max/before/after/index。
+20. `mam.sld` — `urn:xmpp:mam:2` → `mam-query`/`mam-result-page`/`mam-finish` → queryid 回显、权限、空结果。
+21. `carbons.sld` — `urn:xmpp:carbons:2` → `carbons-enable/disable`/`wrap-sent/received`/`should-copy?` → `no-copy` 不复制、防环。
+22. `upload.sld` — `urn:xmpp:http:upload:0` → `issue-slot`/`validate-upload` → 大小/类型、槽位一次性、过期。
+23. `xep0277.sld` — `urn:xmpp:microblog:0` → `atom-entry->post`/`post->atom-entry`/`publish-to-pep` → 规范条目往返、与 AP 投影一致。
+24. `sasl2.sld` / `bind2.sld` — `urn:xmpp:sasl:0`/`urn:xmpp:bind:0` → `sasl2-mechanisms`/`cb-type-capability`/`bind2-request`/`fast-handshake` → 机制列表、Bind2 多资源、FAST token 重用。
+
+### 9.10 互通用例（Docker，`tests/interop/`）
+| 脚本 | 对端 | 断言 |
+| --- | --- | --- |
+| `c2s-slixmpp.sh` | slixmpp | 登录、加好友、收发、重连 |
+| `c2s-conversations.sh` | Conversations | STARTTLS、SCRAM、MAM、Carbons |
+| `s2s-prosody.sh` | Prosody | 双向 s2s、Dialback |
+| `s2s-ejabberd.sh` | ejabberd | 同上 |
+| `muc.sh` | 标准客户端 | 加入/历史/角色/MAM |
+| `pubsub.sh` | 标准客户端 | 节点/订阅/PEP |
+| `compliance-0479.sh` | XEP-0479 套件 | 核心 + IM 配置 |
+
+---
+
+## 10. `pkgs/activity-pub/` — `TODO`
+| 文件 | 函数 → 作用 | 用例 |
+| --- | --- | --- |
+| `lib/activity-pub/as2.sld` | `make-actor`/`make-note`/`activity?`/`validate-object`/`as2->json`/`json->as2` | AS2 样例往返、类型校验 |
+| `lib/activity-pub/signature.sld` | `sign-request`/`verify-request`/`build-digest`/`headers-string` | draft-cavage 向量、篡改/时间窗拒绝 |
+| `lib/activity-pub/webfinger.sld` | `webfinger-response`/`parse-resource` | RFC 7033 样例 |
+| `lib/activity-pub/nodeinfo.sld` | `nodeinfo-21`/`well-known-nodeinfo` | 2.1 样例 |
+| `lib/activity-pub/collections.sld` | `ordered-collection`/`collection-page` | first/next/last/prev |
+| `lib/activity-pub/jsonld.sld` | `compact-context`/`expand-context` | 上下文样例 |
+| `tests/as2.scm` / `tests/signature.scm` | — | 模型往返、签名向量 |
+
+---
+
+## 11. `pkgs/auth/` — `TODO`
+| 文件 | 函数 → 作用 | 用例 |
+| --- | --- | --- |
+| `lib/auth/account.sld` | `create-account`/`disable-account`/`change-password`/`account-by-username` | 重复、禁用、改密 |
+| `lib/auth/scram-store.sld` | `scram-verifier-store/load`/`derive-keys` | RFC 5802 向量 |
+| `lib/auth/argon2.sld` | `hash-password`/`verify-password` | Argon2id 向量 |
+| `lib/auth/token.sld` | `issue-token`/`verify-token-hash`/`revoke-token` | 仅存哈希、过期 |
+| `lib/auth/oauth.sld` | `authorize`/`token-exchange`/`pkce-verify` | PKCE 向量 |
+| `lib/auth/roles.sld` | `grant-role`/`has-role?` | 权限拒绝 |
+| `lib/auth/inband.sld` | `register-form`/`handle-register` | 默认关闭 |
+| `tests/account.scm` / `tests/scram.scm` | — | 生命周期、向量 |
+
+---
+
+## 12. `pkgs/encryption/` — `TODO`
+| 文件 | 函数 → 作用 | 用例 |
+| --- | --- | --- |
+| `lib/encryption/master-key.sld` | `load-master-key`/`rotate-master-key!` | env/0600 文件、轮换 |
+| `lib/encryption/envelope.sld` | `seal`/`unseal` | 篡改拒绝、轮换兼容 |
+| `lib/encryption/tls-policy.sld` | `min-version`/`cipher-policy`/`reload-certs!` | 低版本拒绝 |
+| `lib/encryption/channel-binding.sld` | `server-end-point`/`exporter` | 与 SCRAM-PLUS 一致 |
+| `lib/encryption/omemo.sld` | `store-device-list`/`route-bundle` | 不解密、仅路由 |
+| `tests/envelope.scm` | — | 加解密往返 |
+
+---
+
+## 13. `pkgs/session/` — `TODO`
+- `lib/session/registry.sld`：`make-registry`、`register-session`、`unregister-session`、`sessions-for-bare`、`route-to-resource`、`set-presence-priority`、`sm-state-get/put`。
+- 用例 `tests/registry.scm`：并发注册、资源冲突、优先级路由、离线回退。
+
+## 14. `pkgs/connection/` — `TODO`
+- `lib/connection/c2s.sld`：`start-listener`、`accept-loop`、`handle-stream`、`do-starttls`、`do-sasl`、`do-bind`、`io-pump`（poll-set+waker+异步 TLS）、`enqueue-outbound`（有界队列/背压）、`close-session`。
+- 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
+
+## 15. `pkgs/s2s/` — `TODO`
+- `resolver.sld`：`resolve-srv`/`srv-cache` → SRV 优先级/权重、缓存、无 SRV 回退 5269。
+- `connect.sld`/`pool.sld`：`connect-domain`/`starttls-or-direct`/`pool-get/put` → 复用、上限。
+- `dialback.sld`：`db-key`/`db-verify`/`db-result` → XEP-0220 流程。
+- `identity.sld`：`verify-hostname` → CN/SAN/通配符/过期。
+- `bidi.sld`：`bidi-request/accept` → XEP-0288 握手。
+
+## 16. `pkgs/messaging/` — `TODO`
+- `router.sld`：`route-message`/`route-presence`/`route-iq`/`priority-of` → RFC 6121 规则、多资源、离线、跨域。
+- `offline.sld`：`store-offline`/`fetch-offline`/`expire-offline` → 延迟戳、保留期。
+- `mam.sld`/`rsm.sld`/`carbons.sld`/`receipts.sld`/`chatstate.sld`/`correction.sld`/`markers.sld`/`ids.sld`/`retraction.sld`/`reactions.sld`/`reply.sld`/`encryption-marker.sld`/`push.sld` → 见 §9.9 对应 XEP。
+
+## 17. `pkgs/presence/` — `TODO`
+- `roster.sld`：`get-roster`/`set-roster-item`/`roster-version`/`handle-subscription`/`presence-probe` → 订阅状态机、版本。
+- `broadcast.sld`：`broadcast-presence`/`aggregate-presence`/`priority-of` → 多资源聚合。
+- `blocking.sld`/`caps.sld`/`vcard.sld`/`avatar.sld`/`last-activity.sld` → 各 XEP。
+
+## 18. `pkgs/pubsub/` — `TODO`
+- `nodes.sld`：`node-create/delete`/`node-config`/`affiliations`。
+- `subscriptions.sld`：`subscribe/unsubscribe`。
+- `items.sld`：`publish`/`items-query`。
+- `pep.sld`：`pep-auto-create`/`pep-presence-filter`。
+- `private.sld`/`bookmarks.sld`：XEP-0223/0402。
+- 用例：访问模型 open/whitelist/presence/publishers/owners；仅订阅者收到；presence 过滤。
+
+## 19. `pkgs/muc/` — `TODO`
+- `rooms.sld`：`room-create/configure/destroy`/`occupant-join/leave`。
+- `affiliations.sld`：`kick/ban`/`role-affiliation-transition`（角色 moderator/participant/visitor/none；归属 owner/admin/member/outcast/none）。
+- `history.sld`/`invite.sld`/`anon.sld`/`moderation.sld`：历史、XEP-0249、XEP-0421、XEP-0425。
+- 用例：密码房间、封禁重入拒绝、角色权限、MUC-MAM、审核删除。
+
+## 20. `pkgs/microblog/` — `TODO`
+- `posts.sld`：`create-post`/`edit-post`/`delete-post`/`visibility-filter`。
+- `timeline.sld`：`home-timeline`/`local-timeline`/`federated-timeline`。
+- `interactions.sld`：like/reply/announce。
+- `xep0277.sld`：Atom 往返（见 §9.9）。
+- 用例：公开/未列出/仅关注者过滤；与 AP 投影一致。
+
+## 21. `pkgs/federation/` — `TODO`
+- `actor.sld`/`webfinger-endpoint.sld`：Actor/WebFinger。
+- `inbox.sld`：入站验签流水线（限流→取键→验签+Digest+时间窗→域一致性→去重→事务→入队）。
+- `outbox.sld`：活动生成。
+- `signature-verify.sld`：验签。
+- `delivery.sld`：按域聚合投递、退避、429/410、熔断、死信。
+- `remote-cache.sld`：远端 Actor/对象缓存。
+- `moderation.sld`：举报/审核。
+- 用例：Mastodon 互关注/发帖/回复/点赞/转发/删除；重放/篡改/SSRF/超大请求。
+
+## 22. `pkgs/bot/` — `TODO`
+- `events.sld`：事件订阅（消息/MUC/PubSub/AP 提及）。
+- `actions.sld`：受限动作 API（发消息/发帖/回复/点赞/关注）。
+- `component.sld`：XEP-0114 组件网关。
+- 用例：事件到达、越权拒绝、组件握手。
+
+---
+
+## 23. User Journey 对应（摘要，详见 `docs/USER-JOURNEY.md`）
+
+| Journey | 覆盖步骤 | 对应章节 |
+| --- | --- | --- |
+| J1 部署 | 配置→doctor→migrate→serve→端点 | §1.7、§2.4 |
+| J2 登录 | 流头→STARTTLS→SASL→bind→上线 | §9.1/9.4/9.5、§14 |
+| J3 好友 | roster→订阅→presence→屏蔽 | §17 |
+| J4 消息 | 路由→离线→MAM→Carbons→SM | §16、§9.6/9.9 |
+| J5 MUC | 加入→历史→角色→MAM→审核 | §19 |
+| J6 PubSub | 节点→订阅→发布→PEP | §18 |
+| J7 桥接 | XEP-0277→AP Create→防回环 | §1.5、§20、§21 |
+| J8 上传/WS | 槽位→blob→WebSocket | §7、§9.9 |
+| J9 S2S | SRV→TLS→Dialback→Bidi | §15 |
+| J10 AP | WebFinger→Follow→收发→集合 | §10、§21 |
+| J11 Bot | 订阅→动作→组件 | §22 |
+| J12 恢复 | DB 重启→租约→死信→重试→SSRF | §2.7、§3.2、§21 |
+| J13 运维 | metrics→health→审计→备份→升级 | §5 |
+
+**已实际验证**：J1 步骤 3–7（`scripts/run-server-test.sh` 实测五个端点）。其余为设计映射，未验证。
+
+---
+
+## 24. 完成判定
+
+1. 每个条目有对应 `tests/*.scm` 或脚本，列出期望值。
+2. `npl test` 全绿。
+3. 服务类功能实际启动进程并发真实请求。
+4. 数据库功能在 SQLite 与 PostgreSQL 双后端跑同一套用例。
+5. 改 `package.meta` 后 `npl pkg resolve` 与 `npl pkg check` 通过。
+6. 完成后把状态改为 `TESTED` 并写实际执行结果；协议条目同步 `docs/protocol-matrix.md`。

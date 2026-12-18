@@ -1,12 +1,12 @@
 (define-library (web router)
   ;; 轻量路由：方法 + 路径模板（{name} 捕获）匹配。
   (export router? make-router router-add! router-match router-routes)
-  (import (scheme base))
+  (import (scheme base) (scheme cxr))
   (begin
     (define-record-type <router>
       (%make-router routes)
       router?
-      (routes %router-routes %router-routes-set!))
+      (routes router-routes %router-routes-set!))
 
     (define (make-router) (%make-router '()))
 
@@ -29,7 +29,7 @@
       (%router-routes-set!
         r
         (cons (list method (split-path pattern) handler)
-              (%router-routes r)))
+              (router-routes r)))
       r)
 
     (define (match-segments pat actual)
@@ -48,7 +48,7 @@
 
     ;; 返回 (values handler params)；未匹配返回 (values #f '())。
     (define (router-match r method path)
-      (let loop ((routes (%router-routes r)))
+      (let loop ((routes (router-routes r)))
         (cond ((null? routes) (values #f '()))
               ((and (string=? (car (car routes)) method)
                     (match-segments (cadr (car routes)) (split-path path)))

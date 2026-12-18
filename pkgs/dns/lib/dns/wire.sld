@@ -6,6 +6,7 @@
           a-rdata->string aaaa-rdata->string
           txt-rdata->strings srv-rdata->record)
   (import (scheme base)
+          (scheme cxr)
           (scheme write)
           (npl binary))
   (begin

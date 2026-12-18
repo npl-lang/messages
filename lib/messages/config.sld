@@ -4,8 +4,9 @@
   ;;           (db (driver sqlite3) (dsn "./data/messages.db"))
   ;;           (xmpp (port 5222)) (log-level "info"))
   (export config? config-domain config-data-dir config-driver config-dsn
-          config-log-level config-xmpp-port config-ref config->alist
-          default-config load-config config-valid? config-from-alist)
+          config-log-level config-xmpp-port config-http-host config-http-port
+          config-ref config->alist default-config load-config config-valid?
+          config-from-alist)
   (import (scheme base)
           (scheme file)
           (scheme read)
@@ -24,7 +25,9 @@
               (cons 'db-driver 'sqlite3)
               (cons 'db-dsn "./data/messages.db")
               (cons 'log-level "info")
-              (cons 'xmpp-port 5222))))
+              (cons 'xmpp-port 5222)
+              (cons 'http-host "127.0.0.1")
+              (cons 'http-port 8080))))
 
     (define (alist-value al k d)
       (let ((p (assq k al)))
@@ -48,11 +51,14 @@
     (define (config-dsn cfg)       (config-ref cfg 'db-dsn))
     (define (config-log-level cfg) (config-ref cfg 'log-level))
     (define (config-xmpp-port cfg) (config-ref cfg 'xmpp-port))
+    (define (config-http-host cfg) (config-ref cfg 'http-host))
+    (define (config-http-port cfg) (config-ref cfg 'http-port))
     (define (config->alist cfg)    (%config-data cfg))
 
     (define (config-from-alist al)
       (let* ((db (alist-value al 'db '()))
-             (xmpp (alist-value al 'xmpp '())))
+             (xmpp (alist-value al 'xmpp '()))
+             (http (alist-value al 'http '())))
         (%make-config
           (list (cons 'domain    (entry-value al 'domain "localhost"))
                 (cons 'data-dir  (entry-value al 'data-dir "./data"))
@@ -62,7 +68,11 @@
                                    (entry-value al 'db-dsn "./data/messages.db")))
                 (cons 'log-level (entry-value al 'log-level "info"))
                 (cons 'xmpp-port (entry-value xmpp 'port
-                                   (entry-value al 'xmpp-port 5222)))))))
+                                   (entry-value al 'xmpp-port 5222)))
+                (cons 'http-host (entry-value http 'host
+                                   (entry-value al 'http-host "127.0.0.1")))
+                (cons 'http-port (entry-value http 'port
+                                   (entry-value al 'http-port 8080)))))))
 
     (define (env-over! data key var conv)
       (let ((v (get-environment-variable var)))
@@ -78,6 +88,8 @@
         (env-over! data 'db-dsn    "MESSAGES_DB_DSN"    (lambda (v) v))
         (env-over! data 'log-level "MESSAGES_LOG_LEVEL" (lambda (v) v))
         (env-over! data 'xmpp-port "MESSAGES_XMPP_PORT" string->number)
+        (env-over! data 'http-host "MESSAGES_HTTP_HOST" (lambda (v) v))
+        (env-over! data 'http-port "MESSAGES_HTTP_PORT" string->number)
         cfg))
 
     (define (load-config path)
@@ -93,4 +105,7 @@
            (memq (config-driver cfg) '(sqlite3 postgresql))
            (integer? (config-xmpp-port cfg))
            (>= (config-xmpp-port cfg) 1)
-           (<= (config-xmpp-port cfg) 65535)))))
+           (<= (config-xmpp-port cfg) 65535)
+           (integer? (config-http-port cfg))
+           (>= (config-http-port cfg) 1)
+           (<= (config-http-port cfg) 65535)))))

@@ -37,7 +37,7 @@
                                          (cons key (+ n 1)) e))
                                    counts)
                               (cons (cons key 1) counts)))
-                    (handler req)))))))
+                    (handler req))))))))
 
     (define (security-headers . maybe-extra)
       (let ((extra (if (null? maybe-extra) '() (car maybe-extra))))
@@ -55,4 +55,4 @@
               (make-http-response (http-response-status resp)
                                   (http-response-reason resp)
                                   (append extra h3)
-                                  (http-response-body resp))))))))))
+                                  (http-response-body resp)))))))))

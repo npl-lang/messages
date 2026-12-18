@@ -3,6 +3,7 @@
   (export resolver? make-resolver default-servers resolver-resolve
           resolver-cache-get resolver-cache-put! resolver-cache-clear!)
   (import (scheme base)
+          (scheme cxr)
           (scheme write)
           (npl fs)
           (npl net)

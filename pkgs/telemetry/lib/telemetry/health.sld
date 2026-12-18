@@ -2,7 +2,7 @@
   ;; 健康检查状态：供 /healthz /readyz 汇总。
   (export health? make-health health-set! health-get health-ok?
           health->alist health-failures)
-  (import (scheme base))
+  (import (scheme base) (scheme cxr))
   (begin
     (define-record-type <health>
       (%make-health checks)
