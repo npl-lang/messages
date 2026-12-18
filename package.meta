@@ -14,4 +14,9 @@
   (tests "tests/config.scm" "tests/hooks.scm" "tests/smoke.scm")
   (dependencies
     (path "pkgs/storage")
-    (path "pkgs/jobs")))
+    (path "pkgs/jobs")
+    (path "pkgs/testkit")
+    (path "pkgs/telemetry")
+    (path "pkgs/dns")
+    (path "pkgs/web")
+    (path "pkgs/dbi-postgresql")))

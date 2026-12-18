@@ -7,6 +7,7 @@
           (npl crypto)
           (npl tls)
           (npl dbi sqlite3)
+          (dbi-postgresql driver)
           (messages cli)
           (messages config)
           (messages context)
@@ -28,6 +29,8 @@
 
     (define (with-storage cfg proc)
       (make-directory* (config-data-dir cfg))
+      (when (memq (config-driver cfg) '(postgresql postgres))
+        (register-postgresql-driver!))
       (let ((st (open-storage (config-driver cfg) (config-dsn cfg))))
         (dynamic-wind
           (lambda () #f)

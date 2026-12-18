@@ -1,0 +1,11 @@
+(import (scheme base) (npl test) (web sse))
+
+(test-begin "web-sse")
+(let ((events (parse-sse-events "event: message\ndata: hello\n\ndata: world\n\n")))
+  (test-equal "two events" 2 (length events))
+  (test-equal "first event" '(event . "message") (car (car events)))
+  (test-equal "first data" '(data . "hello") (cadr (car events)))
+  (test-equal "second data" '(data . "world") (car (cadr events))))
+(test-equal "comments ignored" '()
+            (parse-sse-events ": keepalive\n\n"))
+(test-end "web-sse")

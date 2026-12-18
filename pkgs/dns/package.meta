@@ -1,0 +1,8 @@
+(package
+  (schema-version 3)
+  (name dns)
+  (version "0.1.0")
+  (libraries
+    ((dns wire)     "lib/dns/wire.sld")
+    ((dns resolver) "lib/dns/resolver.sld"))
+  (tests "tests/wire.scm" "tests/resolver.scm"))

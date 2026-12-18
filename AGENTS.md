@@ -67,7 +67,7 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 
 ## 5. 编码约定
 
-- 语言是 **R7RS-small**：只用 `import`、`define-library`、`case-lambda`、`define-record-type` 等标准构造；避免依赖非标准宏。
+- 语言基础是 **R7RS-small，但 NPL 支持即可用**：除标准构造外，可直接使用 `(npl match)`、`(npl record)`、`(npl format)`、`(npl keyword)`、`(npl control)`、`case-lambda`、`define-library` 等 NPL 提供的构造；不要人为自我限制到 R7RS 最小子集，也不要引入 NPL 不支持的构造。
 - 精确数值一律用 `(npl decimal)` / 精确整数或有理数；**禁止用 inexact 浮点做需要精确语义的决策**。
 - 时间戳统一为 **UTC epoch 毫秒整数**；主键用 `(npl uuid)` 的 v7 文本；布尔落库为整数 `0/1`。
 - SQL 用可移植子集：占位符改写（`?` / `$n`）、JSON 存 `TEXT`、`ON CONFLICT` upsert、`RETURNING`；方言差异只集中在 `(storage dialect)`。SQLite 默认 WAL + 单写者；PostgreSQL 用 `SKIP LOCKED`。
@@ -82,7 +82,7 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 | 阶段 | 状态 |
 | --- | --- |
 | 平台能力 | ✅ 上游已合入（见 §2）；本仓库不再实现 `crypto` / `tls-server` |
-| P0 底座 | 🔨 进行中：根骨架 + config/context/hooks/lifecycle/CLI + `storage` 方言/迁移 + `jobs` 队列；`testkit`/`web`/`dns`/`dbi-postgresql` 待开始 |
+| P0 底座 | 🔨 进行中：根骨架 + `storage` + `jobs` + `testkit` + `telemetry` + `dns` + `web` 已落地；`dbi-postgresql` 为 libpq 可用性桩（需安装 libpq 后接入 PQ* API） |
 | P1 单机 XMPP IM | ⬜ 未开始 |
 | P2 S2S | ⬜ |
 | P3 AP + 微博桥接 | ⬜ |

@@ -1,0 +1,12 @@
+(package
+  (schema-version 3)
+  (name web)
+  (version "0.1.0")
+  (libraries
+    ((web router)     "lib/web/router.sld")
+    ((web middleware) "lib/web/middleware.sld")
+    ((web fetch)      "lib/web/fetch.sld")
+    ((web sse)        "lib/web/sse.sld"))
+  (tests "tests/router.scm" "tests/middleware.scm" "tests/sse.scm" "tests/fetch.scm")
+  (dependencies
+    (path "../dns")))

@@ -21,7 +21,8 @@
            (for-each (lambda (sql) (dbi-exec conn sql)) sqlite-pragmas)
            (%make-storage conn dialect-sqlite)))
         ((memq driver '(postgresql postgres))
-         (error "open-storage: PostgreSQL 驱动尚未实现（pkgs/dbi-postgresql）"))
+         ;; 驱动由组装层调用 (dbi-postgresql driver) 的 register-postgresql-driver! 注册。
+         (%make-storage (dbi-open 'postgresql dsn) dialect-postgresql))
         (else
          (error "open-storage: unknown driver" driver))))
 

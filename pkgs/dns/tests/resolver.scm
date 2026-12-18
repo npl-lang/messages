@@ -1,0 +1,12 @@
+(import (scheme base) (npl test) (dns resolver))
+
+(test-begin "dns-resolver")
+(let ((r (make-resolver '((servers '("127.0.0.1")) (timeout 10)))))
+  (test-equal "no cache yet" #f (resolver-cache-get r "example.org" 1))
+  (resolver-cache-put! r "example.org" 1 60000 '(fake))
+  (test-equal "cache hit" '(fake) (resolver-cache-get r "example.org" 1))
+  (test-equal "cache miss type" #f (resolver-cache-get r "example.org" 28))
+  (resolver-cache-clear! r)
+  (test-equal "cache cleared" #f (resolver-cache-get r "example.org" 1)))
+(test-assert "default servers" (pair? (default-servers)))
+(test-end "dns-resolver")

@@ -1,0 +1,11 @@
+(import (scheme base) (npl test) (testkit clock))
+
+(test-begin "testkit-clock")
+(let ((c (make-fake-clock 1000)))
+  (test-equal "initial" 1000 (fake-clock-now c))
+  (fake-clock-advance! c 250)
+  (test-equal "advanced" 1250 (fake-clock-now c))
+  (fake-clock-set! c 5000)
+  (test-equal "set" 5000 (clock-now c)))
+(test-assert "real clock" (> (real-now-ms) 0))
+(test-end "testkit-clock")

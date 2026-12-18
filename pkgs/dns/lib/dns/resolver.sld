@@ -1,0 +1,127 @@
+(define-library (dns resolver)
+  ;; 递归查询器：UDP 查询、TTL 缓存、超时重试。
+  (export resolver? make-resolver default-servers resolver-resolve
+          resolver-cache-get resolver-cache-put! resolver-cache-clear!)
+  (import (scheme base)
+          (scheme write)
+          (npl fs)
+          (npl net)
+          (npl time)
+          (dns wire))
+  (begin
+    (define (now-ms)
+      (let ((t (current-time time-utc)))
+        (+ (* (time-second t) 1000)
+           (quotient (time-nanosecond t) 1000000))))
+
+    (define (split-ws s)
+      (let ((n (string-length s)))
+        (let loop ((i 0) (start 0) (acc '()))
+          (cond ((= i n)
+                 (if (> i start) (reverse (cons (substring s start i) acc)) (reverse acc)))
+                ((char=? (string-ref s i) #\space)
+                 (loop (+ i 1) (+ i 1)
+                       (if (> i start) (cons (substring s start i) acc) acc)))
+                (else (loop (+ i 1) start acc))))))
+
+    (define (default-servers)
+      (guard (_ (else '("8.8.8.8")))
+        (let ((txt (read-file-string "/etc/resolv.conf")))
+          (let loop ((lines (split-ws-lines txt)) (acc '()))
+            (cond ((null? lines)
+                   (if (null? acc) '("8.8.8.8") (reverse acc)))
+                  ((string=? (car lines) "nameserver")
+                   (loop (cddr lines) (cons (cadr lines) acc)))
+                  (else (loop (cdr lines) acc)))))))
+
+    (define (split-ws-lines s)
+      (let ((n (string-length s)))
+        (let loop ((i 0) (start 0) (acc '()))
+          (cond ((= i n)
+                 (reverse (cons (substring s start i) acc)))
+                ((char=? (string-ref s i) #\newline)
+                 (loop (+ i 1) (+ i 1) (cons (substring s start i) acc)))
+                (else (loop (+ i 1) start acc))))))
+
+    (define-record-type <resolver>
+      (%make-resolver servers timeout cache)
+      resolver?
+      (servers %resolver-servers)
+      (timeout %resolver-timeout)
+      (cache %resolver-cache %resolver-cache-set!))
+
+    (define (make-resolver . maybe-opts)
+      (let* ((opts (if (null? maybe-opts) '() (car maybe-opts)))
+             (servers (if (null? opts) (default-servers)
+                          (let loop ((xs opts) (acc '()))
+                            (cond ((null? xs) (if (null? acc) (default-servers) (reverse acc)))
+                                  ((eq? (car xs) 'servers) (loop (cddr xs) (append (cadr xs) acc)))
+                                  (else (loop (cdr xs) acc)))))))
+             (timeout (let loop ((xs opts) (acc 3000))
+                        (cond ((null? xs) acc)
+                              ((eq? (car xs) 'timeout) (loop (cddr xs) (cadr xs)))
+                              (else (loop (cdr xs) acc))))))
+        (%make-resolver servers timeout '())))
+
+    (define (cache-key name type)
+      (string-append name ":" (number->string type)))
+
+    (define (resolver-cache-get res name type)
+      (let* ((key (cache-key name type))
+             (p (assoc key (%resolver-cache res))))
+        (and p (> (cadr p) (now-ms)) (caddr p))))
+
+    (define (resolver-cache-put! res name type ttl-ms value)
+      (%resolver-cache-set!
+        res
+        (cons (list (cache-key name type) (+ (now-ms) ttl-ms) value)
+              (%resolver-cache res)))
+      res)
+
+    (define (resolver-cache-clear! res)
+      (%resolver-cache-set! res '())
+      res)
+
+    (define (rdata-value type rdata)
+      (cond ((= type type-a) (a-rdata->string rdata))
+            ((= type type-aaaa) (aaaa-rdata->string rdata))
+            ((= type type-txt) (txt-rdata->strings rdata))
+            ((= type type-srv) (srv-rdata->record rdata))
+            (else rdata)))
+
+    (define (answers->records answers)
+      (map (lambda (a)
+             (let ((type (cadr a)))
+               (list (cons 'name (car a))
+                     (cons 'type type)
+                     (cons 'ttl (cadddr a))
+                     (cons 'value (rdata-value type (car (cddddr a)))))))
+           answers))
+
+    (define (query-once server timeout name type)
+      (let ((sock (udp-open)))
+        (dynamic-wind
+          (lambda () #f)
+          (lambda ()
+            (guard (_ (else #f)) (socket-timeout-set! sock timeout))
+            (udp-send-to sock (encode-query name type) server 53)
+            (let-values ((bv host port) (udp-receive-from sock 4096))
+              (call-with-values (lambda () (decode-response bv))
+                (lambda (id flags answers)
+                  (answers->records answers)))))
+          (lambda () (udp-close sock)))))
+
+    (define (resolver-resolve res name type)
+      (let ((cached (resolver-cache-get res name type)))
+        (if cached
+            cached
+            (let loop ((servers (%resolver-servers res)))
+              (if (null? servers)
+                  (error "dns: no resolver answered" name)
+                  (guard (_ (else (loop (cdr servers))))
+                    (let* ((records (query-once (car servers) (%resolver-timeout res) name type))
+                           (ttl (if (null? records) 0
+                                    (let ((v (assq 'ttl (car records))))
+                                      (if v (* (cdr v) 1000) 0)))))
+                      (resolver-cache-put! res name type ttl records)
+                      records))))))))

@@ -1,1 +1,8 @@
-(package (schema-version 3) (name dbi-postgresql) (version "0.1.0") (tools (dbi-postgresql "src/main.scm")))
+(package
+  (schema-version 3)
+  (name dbi-postgresql)
+  (version "0.1.0")
+  (libraries
+    ((dbi-postgresql driver) "lib/dbi-postgresql/driver.sld"))
+  (dependencies
+    (path "../storage")))

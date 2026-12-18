@@ -54,7 +54,12 @@
 - `docs/protocol-matrix.md`：协议支持矩阵。
 - `pkgs/storage`：方言垫片、内嵌迁移与 DB 生命周期（SQLite 可跑）。
 - `pkgs/jobs`：持久化任务队列（入队、认领、完成、退避重试）。
-- `pkgs/xmpp`、`pkgs/activity-pub`、`pkgs/dbi-postgresql` 仍是占位，逐步填充。
+- `pkgs/testkit`：fake clock、内存测试 DB、夹具路径。
+- `pkgs/telemetry`：指标注册表（Prometheus 文本）、健康检查、结构化日志。
+- `pkgs/dns`：DNS 线格式编解码、UDP 查询、TTL 缓存。
+- `pkgs/web`：路由、中间件、SSRF 安全抓取、SSE 解析。
+- `pkgs/dbi-postgresql`：libpq 可用性桩；安装 libpq 后接入 PQ* API。
+- `pkgs/xmpp`、`pkgs/activity-pub` 仍是占位，逐步填充。
 
 ### 2.4 精确数值约定
 

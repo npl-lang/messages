@@ -1,0 +1,13 @@
+(import (scheme base) (npl test) (telemetry health))
+
+(test-begin "telemetry-health")
+(let ((h (make-health)))
+  (test-assert "empty healthy" (health-ok? h))
+  (health-set! h 'db #t "ok")
+  (health-set! h 'tls #f "cert expired")
+  (test-assert "not healthy" (not (health-ok? h)))
+  (test-equal "failures" '(tls) (health-failures h))
+  (health-set! h 'tls #t "renewed")
+  (test-assert "healthy again" (health-ok? h))
+  (test-equal "detail" '(#t "renewed") (cdr (health-get h 'tls))))
+(test-end "telemetry-health")

@@ -1,0 +1,11 @@
+(package
+  (schema-version 3)
+  (name testkit)
+  (version "0.1.0")
+  (libraries
+    ((testkit clock)    "lib/testkit/clock.sld")
+    ((testkit db)       "lib/testkit/db.sld")
+    ((testkit fixtures) "lib/testkit/fixtures.sld"))
+  (tests "tests/clock.scm" "tests/db.scm")
+  (dependencies
+    (path "../storage")))

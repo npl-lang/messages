@@ -1,0 +1,13 @@
+(import (scheme base) (npl test) (web fetch))
+
+(test-begin "web-fetch")
+(test-assert "public https" (safe-url? "https://example.org/a"))
+(test-assert "public http" (safe-url? "http://example.org:8080/a"))
+(test-assert "reject localhost" (not (safe-url? "http://localhost/a")))
+(test-assert "reject loopback" (not (safe-url? "http://127.0.0.1/a")))
+(test-assert "reject private" (not (safe-url? "http://192.168.1.1/a")))
+(test-assert "reject userinfo" (not (safe-url? "http://u:p@example.org/a")))
+(test-assert "reject ftp" (not (safe-url? "ftp://example.org/a")))
+(test-assert "private host" (private-host? "10.1.2.3"))
+(test-assert "public host" (not (private-host? "8.8.8.8")))
+(test-end "web-fetch")
