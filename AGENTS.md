@@ -98,8 +98,8 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 
 ## 7. Agent 工作守则
 
-1. 动手前先读 `docs/PLAN.md` 对应阶段、`docs/EXECUTION-PLAN.md` 当前迭代定义与 `docs/adr/` 中与任务相关的决策；按 `docs/tasks/README.md` 的选取算法从 `docs/tasks/` 取**一个**任务，实现其 `docs/tests/` 绑定的全部用例；协议状态记入 `docs/protocol-matrix.md`，完成度记入 `docs/TRACEABILITY.md`。
-2. 一次只推进一个清晰的小增量，必须带测试；改完运行 `npl pkg resolve`（若改清单）和 `npl test`，编译通过才算完成；迭代退出门禁见 `docs/EXECUTION-PLAN.md` §7。
+1. 动手前先读 `docs/PLAN.md` 对应阶段、`docs/EXECUTION-PLAN.md` 当前迭代定义与 `docs/adr/` 中与任务相关的决策；按 `docs/AGENT-RULES.md` §6 的选取算法从 `docs/tasks/` 取**一个**任务，实现其 `docs/tests/` 绑定的全部用例；协议状态记入 `docs/protocol-matrix.md`，完成度记入 `docs/TRACEABILITY.md`。
+2. 一次只推进一个清晰的小增量，必须带测试；改完运行 `npl pkg resolve`（若改清单）和 `npl test`，编译通过才算完成；执行规则与迭代退出门禁见 `docs/AGENT-RULES.md`。
 3. 新增数据库表时：先在 `pkgs/storage/migrations/` 增加 SQL 源文件并运行 `scripts/gen-migrations.scm`，再更新 `docs/schema-migrations.md`，最后 `npl test` 验证。
 4. 遵循 §5 的精确数值/时间/ID/SQL 纪律；保持双后端（SQLite/PG）可移植。
 5. 发现工具链 API 与本文件描述不符时，以 `~/.npl/dist/current/share/npl/lib/` 实际源码为准，并更新本文件。

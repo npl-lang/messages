@@ -16,7 +16,7 @@
 | T-E2E-008 | I8 | MUC/PubSub 演示 | `scripts/muc-pubsub-demo.sh`：建房间→加入→历史→发布→PEP 通知 | T-MUC-002, T-PSUB-003 | TC-E2E-070..079, TC-X-046..047, TC-X-053..054 |
 | T-E2E-009 | I9 | WS/上传演示 | `scripts/ws-upload-demo.sh`：浏览器客户端 WS 登录、槽位上传、分享 URL | T-CONN-012, T-WEB-018 | TC-E2E-080..089, TC-WEB-045, TC-X-059 |
 | T-E2E-010 | I10 | 生产检查 | `scripts/production-check.sh`：全量回归 + 备份恢复 + 升级演练 + 健康检查 | T-CI-015 | TC-CI-020, TC-E2E-090..099 |
-| T-E2E-011 | I2 | 永久回归参数化 | `two-user-demo.sh` 支持 `--tls`/`--driver`，"alice 与 bob 互发消息"断言永不变（EXECUTION-PLAN §7.3） | T-E2E-001 | TC-E2E-017, TC-E2E-019 |
+| T-E2E-011 | I2 | 永久回归参数化 | `two-user-demo.sh` 支持 `--tls`/`--driver`，"alice 与 bob 互发消息"断言永不变（AGENT-RULES.md §5） | T-E2E-001 | TC-E2E-017, TC-E2E-019 |
 
 ## OPS — `deploy/`、`docs/ops.md`、运维手册
 

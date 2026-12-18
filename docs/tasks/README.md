@@ -1,6 +1,6 @@
 # 任务库 · 索引与图例
 
-> 配套 `docs/EXECUTION-PLAN.md`（执行总纲）与 `docs/tests/`（用例库）。
+> 配套 `docs/EXECUTION-PLAN.md`（迭代与演化）、`docs/AGENT-RULES.md`（执行规则唯一权威）与 `docs/tests/`（用例库）。
 > 任务库把 `PLAN.md` 的全部范围、`IMPLEMENTATION.md` 的全部文件/函数、`XMPP-DETAIL.md` 的全部规范、`USER-JOURNEY.md` 的全部场景，拆成有编号、有依赖、有绑定用例的最小增量。
 
 ## 图例
@@ -16,7 +16,7 @@
 | `依赖` | 必须先勾选的任务 ID；`—` 表示无前置 |
 | `用例` | 绑定 `docs/tests/` 中的 `TC-*` 编号（区间写法 `TC-XXX-001..005` 表示逐条覆盖） |
 
-**全局 DoD**见 `EXECUTION-PLAN.md` §2.4：代码 + 用例通过 + `pkg check/build/test` + 迁移生成与登记 + 状态账本同步。
+**全局 DoD 与全部执行规则**见 `docs/AGENT-RULES.md` §3（唯一权威）。
 
 ## 分文件
 
@@ -58,4 +58,4 @@
 
 ## 选取下一个任务
 
-按 `EXECUTION-PLAN.md` §7.4 的算法：筛选当前迭代未勾选且依赖已满足的任务，优先关键路径并能立刻增加一条 E2E 断言的任务，一次只取一个。
+按 `docs/AGENT-RULES.md` §6 的算法：筛选当前迭代未勾选且依赖已满足的任务，优先关键路径并能立刻增加一条 E2E 断言的任务，一次只取一个；其余纪律见该文 §2/§3/§7/§8。

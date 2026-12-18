@@ -1,7 +1,8 @@
 # npl-messages 执行总纲：穷尽拆分 + 完整演化路径
 
 > 版本：v1.0（2026-12-18）
-> 定位：`docs/PLAN.md` 是**架构权威**，本文是**执行权威**：把设计拆成有编号、有依赖、有用例、有验收的最小增量，并排出从首版到生产版的**完整演化路径**。
+> 定位：`docs/PLAN.md` 是**架构权威**，本文是**迭代与演化权威**：记录分析结论、版本路径与 I1 详细设计。
+> **任务执行标准、规则与选取算法已抽取到 `docs/AGENT-RULES.md`（唯一权威）**；本文 §2.4 / §6.11 / §7 只保留指向它的指针。
 > 首版（I1 / v0.1.0）唯一目标：**两个真实客户端登录，互发消息并看到对方正文**。
 > 后续演化路径（I2–I10）在本文 §6 逐版给全，并在 `docs/tasks/` 与 `docs/tests/` 中穷尽到文件/函数/用例级别。
 > 任何与 `docs/PLAN.md` 冲突的架构描述，以 `docs/PLAN.md` 为准并回头修正本文。
@@ -51,9 +52,9 @@
 | 11 | 安全清单（PLAN §8）没有转成用例 | 安全项无法验收 | `T-SEC-*` / `TC-S-*` |
 | 12 | 无 CI/双后端矩阵/互通 Docker 的落地任务 | CI 永远在"以后" | `T-CI-*` 与 `TC-X-*` |
 | 13 | 无运维交付（ops.md、deploy/、备份演练、升级手册）的任务化 | 生产化悬空 | `T-OPS-*` / `T-DOC-*` |
-| 14 | 状态标记静态（TESTED/BUILT/STUB/TODO），无迭代账本 | 进度不可查 | §7 状态账本规则 + `TRACEABILITY.md` 完成度表 |
-| 15 | `AGENTS.md` §7 要求"一次一个小增量、必须带测试"，但没有可挑选的任务队列 | 约定空转 | §7.4 下一个任务选取算法 |
-| 16 | 无跨文档一致性校验规则 | 文档互相矛盾 | `TRACEABILITY.md` §5 一致性检查清单 |
+| 14 | 状态标记静态（TESTED/BUILT/STUB/TODO），无迭代账本 | 进度不可查 | `AGENT-RULES.md` §7 状态账本规则 + `TRACEABILITY.md` 完成度表 |
+| 15 | `AGENTS.md` §7 要求"一次一个小增量、必须带测试"，但没有可挑选的任务队列 | 约定空转 | `AGENT-RULES.md` §6 下一个任务选取算法 |
+| 16 | 无跨文档一致性校验规则 | 文档互相矛盾 | `AGENT-RULES.md` §3 第 6 条 + `TRACEABILITY.md` §5 一致性检查清单 |
 
 ---
 
@@ -65,7 +66,7 @@
 2. **一个任务 = 一个清晰小增量**：一个文件（或文件内一个独立子功能）+ 一组能立刻跑的用例，符合 `AGENTS.md` §7.1。
 3. **任务必须可验收**：绑定 `TC-*` 用例，且有明确期望值；无用例或期望值的条目不合格（沿用 `IMPLEMENTATION.md` §24）。
 4. **依赖只向下**：遵守 `PLAN.md` §4.2 的分层与 `AGENTS.md` §4 的依赖纪律；任务行 `依赖` 列写前置任务 ID。
-5. **每个迭代必须可演示**：有启动命令、有逐步脚本、有断言、有退出门禁；后续版本不得破坏前一版本的演示脚本（回归规则 §7.3）。
+5. **每个迭代必须可演示**：有启动命令、有逐步脚本、有断言、有退出门禁；后续版本不得破坏前一版本的演示脚本（回归规则见 `AGENT-RULES.md` §5）。
 6. **规范纪律**：精确数值/时间戳/ID/SQL 遵循 `AGENTS.md` §5；新增表先写 SQL 源文件再跑 `scripts/gen-migrations.scm` 并登记 `docs/schema-migrations.md`。
 7. **偏离必须登记**：I1 为快速可见，允许"仅 loopback 明文 PLAIN"这一处对 RFC 6120 的显式偏离（§5.7），I2 必须移除并把移除动作写成任务 `T-CONN-009`。
 
@@ -94,15 +95,7 @@
 
 ### 2.4 全局完成判定（DoD）
 
-任务行不再重复写 DoD；**所有任务统一适用**：
-
-1. 代码落在任务行指定的文件/函数中，遵守 §2.1 纪律；
-2. 任务行绑定的全部 `TC-*` 用例存在且通过（任务「用例」列由用例侧 `关联任务` 反向生成，只含迭代不晚于该任务的用例）；
-3. `npl pkg resolve`（改过 `package.meta` 时）、`npl pkg check`、`npl build --lib`、`npl test` 全绿；
-4. 涉及 `package.meta` 的提交 `package.lock`；涉及建表的走 §2.1.6 流程；
-5. `docs/IMPLEMENTATION.md` 对应条目改为 `TESTED` 并写实测结果；协议条目同步 `docs/protocol-matrix.md` 状态、目标迭代与用例路径；
-6. `docs/TRACEABILITY.md` 完成度账本勾选；
-7. `sh scripts/doc-consistency.sh` 退出 0（`T-DOC-006`，**I1 起即为每次提交的检查项**）：双向绑定、ID 唯一、迭代序、依赖无环/无前向、计数、账本完整、协议矩阵覆盖、迁移版本 pin 九项断言。
+**已抽取到 `docs/AGENT-RULES.md` §3**（唯一权威）：代码 + 绑定用例落成可执行测试并全绿 + 依赖解析/构建/测试 + 建表流程 + 三处账本同步 + `doc-consistency.sh` + 单任务单提交。本文不再复述，避免两处漂移。
 
 ---
 
@@ -173,7 +166,8 @@ I1 v0.1.0 两人互发消息
 ```
 docs/
 ├── PLAN.md                    架构权威（不改其架构结论）
-├── EXECUTION-PLAN.md          本文：分析、ID 体系、迭代与演化路径、验收规则
+├── EXECUTION-PLAN.md          本文：分析、ID 体系、迭代与演化路径（执行规则已抽取）
+├── AGENT-RULES.md             执行标准/DoD/门禁/回归/账本/选取算法/禁止事项（唯一权威）
 ├── TRACEABILITY.md            任务↔用例↔迭代↔协议↔Journey 追溯矩阵与完成度账本
 ├── tasks/
 │   ├── README.md              图例、计数、全局 DoD、选取下一个任务的算法
@@ -463,59 +457,27 @@ I1 新增/改动包：`pkgs/xmpp`(L1)、`pkgs/auth`(L2)、`pkgs/session`/`pkgs/c
 
 ### 6.11 演化路径的"完成"判定
 
-任一迭代宣称完成，必须同时满足：`docs/TRACEABILITY.md` 中该迭代的任务全部勾选、绑定用例全绿、退出门禁脚本实跑通过、前一迭代所有门禁仍通过、协议/迁移/文档登记同步。只完成部分任务的迭代只能标记为 `wip`，不得发布版本号。
+**已抽取到 `docs/AGENT-RULES.md` §4**（迭代完成判定与发布门禁）。只完成部分任务的迭代只能标记为 `wip`，不得发布版本号。
 
 ---
 
-## 7. 验收、回归与执行规则
+## 7. 执行规则（已抽取，勿在此维护）
 
-### 7.1 全局门禁（每次提交 / 每个任务）
+> **任务执行标准、门禁、回归规则、状态账本与「下一个任务」选取算法的唯一权威是 `docs/AGENT-RULES.md`。**
+> 本文件的 §2.4 / §6.11 / 本节全部改为指针，避免大文件内规则与账本两处漂移；Agent 只需读 `AGENT-RULES.md` 即可获得全部执行规则。
+> `npl` 工具链用法见官网 https://npl.kimmy.fun ，本文不列具体命令。
 
-```
-npl pkg check && npl build --lib && npl test
-改过 package.meta → npl pkg resolve 并提交 package.lock
-改过 migrations/  → npli scripts/gen-migrations.scm + 更新 docs/schema-migrations.md
-改过 docs/        → sh scripts/doc-consistency.sh（双向绑定/迭代序/依赖无环/计数/账本/协议矩阵/版本 pin）
-服务类任务        → 真实进程 + 真实请求（脚本），不得只用单测声称完成
-数据库类任务      → SQLite 与（I4 起）PostgreSQL 双后端同套用例
-```
+| 原小节 | 内容 | 权威位置 |
+| --- | --- | --- |
+| §7.1 全局门禁 | 每次提交/每任务的验证与流程约定 | `AGENT-RULES.md` §3（DoD） |
+| §7.2 门禁分层 | PR / nightly / 发布三层 | `AGENT-RULES.md` §4 |
+| §7.3 迭代发布门禁 | 四项全绿才发版本号 | `AGENT-RULES.md` §4 |
+| §7.4 回归规则 | 永久回归脚本、golden、迁移、配置兼容 | `AGENT-RULES.md` §5 |
+| §7.5 选取算法 | 下一个任务如何选 | `AGENT-RULES.md` §6 |
+| §7.6 状态账本 | 三处状态同步 | `AGENT-RULES.md` §7 |
+| — | 禁止事项、常见陷阱、汇报格式、规则变更纪律 | `AGENT-RULES.md` §8–§10 |
 
-### 7.2 门禁分层（PR / nightly / 发布）
-
-到 I10 时全量用例已达 1350 条、含 7 天 soak 与 Docker 互通，**不可能在一次同步门禁里跑完**。因此门禁分三层，各自的用例范围固定：
-
-| 层 | 触发 | 范围 | 预算 |
-| --- | --- | --- | --- |
-| **PR 门禁** | 每次提交 / PR | `scripts/check.sh`（pkg check + build + `npl test` 全部 `TC-U`/`TC-I`）+ `doc-consistency.sh` + **I1–I3 的 `TC-E`** 与对应演示脚本（`two-user-demo.sh`、`tls-offline-demo.sh`、`im-demo.sh`） | ≤ 15 分钟 |
-| **nightly** | 每日定时（`T-CI-016`） | PR 门禁全部 + **I4–I10 的 `TC-E`** + 全部历史演示脚本 + `TC-X-*`（Docker 互通）+ `TC-S-*`（安全作业）+ `TC-PERF-001..007`（基准回归）+ fuzz + 迁移演练 | ≤ 2 小时 |
-| **发布门禁** | 发版本号前（`T-CI-015`） | nightly 全部 + 本迭代退出脚本 + `TC-OPS-*` + 升级/回滚演练 + **soak 与 chaos 的最近一次报告归档**（`TC-L-008..020`/`TC-PERF-008..020` 不在门禁内同步执行，只要求报告在有效期内） | ≤ 4 小时 + 报告校验 |
-
-> 7 天 soak（`TC-L-008..010`）与故障注入（`TC-L-011..014`）**不作为同步门禁步骤**：nightly 起持续跑，发布门禁只校验"最近一次报告存在、未过期（soak ≤ 14 天、chaos ≤ 7 天）且结论为通过"。
-
-### 7.3 迭代发布门禁
-
-上一迭代全部 `TC-U/TC-I/TC-E`（按上表分层执行）+ 本迭代全部用例 + 本迭代退出脚本 + 历史全部演示脚本，四项全绿才发版本号；其中"全部用例"按 §7.2 的分层范围解释，soak/chaos 以报告校验替代同步执行。
-
-### 7.4 回归规则
-
-1. `scripts/two-user-demo.sh` 是**永久回归脚本**：I2 起改为 TLS 版本参数化（`--tls`），I4 起支持 `--driver postgresql`（`T-E2E-004`），但"alice 与 bob 互发消息"这一断言永不变。
-2. 每版新增 feature 不得改变已有 XML/JSON 输出的确定性属性顺序（golden 夹具对比）。
-3. 每版新增迁移必须幂等且不影响旧表列语义；`doctor` 版本检查逐版更新期望值（迭代末版本表见 `docs/tests/README.md` 覆盖率规则 8）。
-4. 每版新增配置项必须带默认值，旧配置可启动。
-
-### 7.5 "下一个任务"选取算法（给 Agent / 开发者）
-
-1. 从 `docs/tasks/` 中筛出 `未勾选` 且属于**当前迭代**的任务；
-2. 其 `依赖` 列全部已勾选（依赖图无环、无前向依赖由 `doc-consistency.sh` 保证，因此"依赖已满足"是良定义的）；
-3. 优先选 `XMPP`/`CONN`/`MSG` 等位于关键路径、且能立刻增加一条 E2E 断言的任务；
-4. 一次只取一个任务；实现后按 §2.4 DoD 逐条核对，再回到第 1 步；
-5. 若任务需新建表，先执行 `AGENTS.md` §7.3 的迁移流程；
-6. 若发现工具链 API 与 `AGENTS.md` §2 不符，以 `~/.npl/dist/current/share/npl/lib/` 源码为准并更新 `AGENTS.md`；
-7. 改完文档后跑 `sh scripts/doc-consistency.sh`：任务的「用例」列与 `TRACEABILITY.md` §4 账本**由脚本生成**，不要手写后失配。
-
-### 7.6 状态账本
-
-`IMPLEMENTATION.md` 的 `TESTED/BUILT/STUB/TODO`、`protocol-matrix.md` 的 `planned/wip/done`、`TRACEABILITY.md` 的勾选列，三处必须在同一任务内同步，否则 DoD 不成立。
+> 历史文档中的 `EXECUTION-PLAN.md §7.x` 引用均按上表映射到 `AGENT-RULES.md`；小节号保留仅为锚点兼容。
 
 ---
 

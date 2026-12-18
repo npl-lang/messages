@@ -136,7 +136,7 @@
 | I9 | v0.9.0 | T-AUTH-009, T-BOT-001..005, T-CONN-012, T-E2E-009, T-MSG-012, T-SCHEMA-044..048, T-SEC-008, T-STOR-033..034, T-WEB-017..023, T-XEP-024, T-XEP-026, T-XEP-030..031 （28 个） | TC-AUTH-022..026, TC-BOT-001..018, TC-CONN-047..050, TC-E2E-080..089, TC-MSG-062, TC-S-049..054, TC-SCHEMA-044..048, TC-STOR-071..072, TC-WEB-026..033, TC-WEB-035, TC-WEB-037, TC-WEB-039..041, TC-WEB-043..045, TC-WEB-052, TC-X-056..060, TC-XEP-043..045, TC-XEP-049..052, TC-XEP-060..063 （84 条） | `scripts/ws-upload-demo.sh` | 未开始 |
 | I10 | v1.0.0 | T-AUTH-012..013, T-BOT-006, T-BRDG-007, T-CI-015..020, T-CONN-013, T-DOC-004..005, T-DOC-007..010, T-E2E-010, T-ENC-006..007, T-FED-015, T-JOBS-013..015, T-MSG-013..014, T-MUC-009, T-OPS-001..012, T-PERF-006..010, T-PG-008, T-ROOT-013..014, T-S2S-010, T-SCHEMA-049..052, T-SCHEMA-054..056, T-SEC-010..012, T-SESS-006, T-STOR-035..040, T-TELE-008..010, T-TEST-015 （69 个） | TC-AUTH-034..035, TC-BOT-019..020, TC-BRDG-025, TC-CI-015..020, TC-CONN-051, TC-DOC-004..005, TC-DOC-007..010, TC-E2E-090..099, TC-ENC-021..024, TC-FED-059..060, TC-JOBS-029..030, TC-JOBS-033..035, TC-L-008..020, TC-MSG-063..064, TC-MUC-038..040, TC-OPS-001..020, TC-PERF-008..020, TC-PG-021, TC-ROOT-024..025, TC-S-055..060, TC-S2S-034, TC-SCHEMA-049..052, TC-SCHEMA-054..056, TC-SESS-021..024, TC-STOR-073..078, TC-TELE-021..022, TC-TELE-024, TC-TELE-029..031 （123 条） | `scripts/production-check.sh` | 未开始 |
 
-## 5. 一致性检查清单（`scripts/doc-consistency.sh`，`T-DOC-006`，**I1 起每次提交必跑**）
+## 5. 一致性检查清单（`scripts/doc-consistency.sh`，`T-DOC-006`，**I1 起每次提交必跑**；规则口径见 `docs/AGENT-RULES.md` §3 第 6 条）
 
 1. **ID 唯一且无悬空**：`docs/tasks/` 的每个 `T-*`、`docs/tests/` 的每个 `TC-*` 全局唯一；任务「用例」列与用例「关联任务」列引用的 ID 全部存在；每个任务至少一条用例、每条用例至少一个任务。
 2. **双向绑定**：任务「用例」列必须包含**所有指向它且迭代不晚于它**的用例（任务的「用例」列由用例侧反向生成，不允许手写后失配）。
@@ -167,7 +167,7 @@
 | 校验工具 | `scripts/check-migrations.sh` | T-SCHEMA-053 | TC-SCHEMA-053 | I4 |
 | 演练/定稿 | `scripts/upgrade-rehearsal.sh` | T-SCHEMA-054..056 | TC-SCHEMA-054..056 | I10 |
 
-## 7. 发布门禁（`EXECUTION-PLAN.md` §7.2 分层门禁的落地检查表）
+## 7. 发布门禁（`docs/AGENT-RULES.md` §4 分层门禁的落地检查表）
 
 | 层 | 项 | 检查命令 | 通过标准 |
 | --- | --- | --- | --- |
@@ -180,7 +180,7 @@
 | 发布 | 运维与演练 | `sh scripts/production-check.sh` | 备份恢复、升级/回滚演练通过 |
 | 发布 | 长稳与故障注入 | 校验最近一次报告（**不同步执行**） | soak 报告 ≤ 14 天、chaos 报告 ≤ 7 天且结论为通过 |
 
-> 「上一迭代全部 U/I/E」按上表分层执行：I1–I3 的 `TC-E` 在 PR 层，I4–I10 的 `TC-E` 与互通在 nightly 层；soak/chaos 以报告校验替代同步执行（`EXECUTION-PLAN.md` §7.2）。
+> 「上一迭代全部 U/I/E」按上表分层执行：I1–I3 的 `TC-E` 在 PR 层，I4–I10 的 `TC-E` 与互通在 nightly 层；soak/chaos 以报告校验替代同步执行（`docs/AGENT-RULES.md` §4）。
 
 ## 8. 覆盖缺口登记
 

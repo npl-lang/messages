@@ -3,7 +3,7 @@
 > 状态：规划修订稿 v5.1（P0 底座实现中）
 > 目标：在 NPL（R7RS-small Scheme，工具链 0.1.1）上实现生产级 XMPP 服务器，并提供 ActivityPub 联邦发布能力，使同一账号 `alice@domain` 既是 XMPP JID 也是 Fediverse 的 `@alice@domain`。
 > 平台能力以已安装工具链为准，见 `AGENTS.md` §2 与 `docs/adr/0001`。
-> **执行拆分与版本演化**：本文为架构权威；穷尽的任务拆分、用例与 I1–I10 迭代路径见 `docs/EXECUTION-PLAN.md`、`docs/tasks/`、`docs/tests/`、`docs/TRACEABILITY.md`。首版 v0.1.0（I1）以"两个用户互发消息"为退出门禁。
+> **执行拆分与版本演化**：本文为架构权威；穷尽的任务拆分、用例与 I1–I10 迭代路径见 `docs/EXECUTION-PLAN.md`、`docs/tasks/`、`docs/tests/`、`docs/TRACEABILITY.md`；执行标准与选取算法见 `docs/AGENT-RULES.md`。首版 v0.1.0（I1）以"两个用户互发消息"为退出门禁。
 
 ---
 

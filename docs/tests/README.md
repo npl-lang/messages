@@ -1,6 +1,6 @@
 # 测试用例库 · 索引与图例
 
-> 配套 `docs/EXECUTION-PLAN.md`（执行总纲）与 `docs/tasks/`（任务库）。
+> 配套 `docs/EXECUTION-PLAN.md`（迭代与演化）、`docs/AGENT-RULES.md`（执行规则唯一权威）与 `docs/tasks/`（任务库）。
 > 每条用例绑定至少一个 `T-*` 任务；每个任务绑定至少一条 `TC-*` 用例；无期望值的用例视为不合格（沿用 `IMPLEMENTATION.md` §24）。
 
 ## 图例
