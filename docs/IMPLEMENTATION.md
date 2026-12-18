@@ -435,3 +435,19 @@
 4. 数据库功能在 SQLite 与 PostgreSQL 双后端跑同一套用例。
 5. 改 `package.meta` 后 `npl pkg resolve` 与 `npl pkg check` 通过。
 6. 完成后把状态改为 `TESTED` 并写实际执行结果；协议条目同步 `docs/protocol-matrix.md`。
+
+---
+
+## 25. 门禁与测试脚本（T-CI-001）
+
+### 25.1 `scripts/check.sh` — `TESTED`
+- 作用：`npl pkg check` → `npl build --lib` → `npl test` 顺序执行，任一步失败即退出非零（`set -eu`）；支持 `NPL_FLAGS="--locked"` 以锁定模式运行。
+- 用例（`scripts/test-check.sh`，TC-CI-001..003 / TC-CI-014）：
+  - TC-CI-001：`npl pkg check` 退出 0，输出不含 `lock out of date`；
+  - TC-CI-002：`npl build --lib` 退出 0，无 `compile failed` / `error:`；
+  - TC-CI-003：`npl test` 退出 0、输出无 `FAIL`，各 `package.meta` 的 `(tests ...)` 声明文件均存在；
+  - TC-CI-014：`sh scripts/check.sh` 与 `NPL_FLAGS=--locked sh scripts/check.sh` 均退出 0 且输出 `check passed`。
+- 实测（2026-12-18）：`sh scripts/test-check.sh` → `PASS=10 FAIL=0`，末行 `ci-check passed`；`sh scripts/check.sh` → `check passed`（退出 0）。
+- 结构回归：`tests/ci.scm`（`npl test` 内断言 `scripts/check.sh` 含三条命令与 `NPL_FLAGS`）。
+
+> 工具链事实：`npl test` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。此行为与 `docs/EXECUTION-PLAN.md` §7.1「npl test 全绿」的字面退出码口径不一致，待 `T-DOC-006` 一致性脚本登记。
