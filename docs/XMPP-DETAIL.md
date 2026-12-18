@@ -4,6 +4,7 @@
 > 每条包含：规范编号、命名空间、行为、XML 样例、数据落库、函数、测试用例与期望值。
 > 状态：`TODO`=未实现；`BUILT`=已编译未端到端验证；`TESTED`=单测通过。
 > 完成判定见本文 §12。任何条目缺少用例或期望值即为不合格。
+> 每条规范的编号化任务见 `docs/tasks/02-xmpp.md`，对应 `TC-XMPP-*` / `TC-XEP-*` 用例见 `docs/tests/02-xmpp.md`，迭代归属见 `docs/EXECUTION-PLAN.md` §5/§6。
 
 ---
 

@@ -3,6 +3,7 @@
 > 本文是 `docs/IMPLEMENTATION.md` 与 `docs/XMPP-DETAIL.md` 的**场景化映射**：
 > 每个角色、每个场景、每一步动作 → 系统行为 → 对应文件/函数 → 验证用例。
 > 覆盖成功路径与主要失败分支。未列出步骤的功能不得标记完成。
+> J1–J13 到 `TC-*` 用例的逐行追溯见 `docs/TRACEABILITY.md` §3；字节级 E2E 场景见 `docs/tests/04-e2e-scenarios.md`。
 
 角色：
 - `OP` 运维/管理员

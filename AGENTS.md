@@ -21,14 +21,16 @@
 
   | 能力 | 直接使用的库 | 关键 API（已确认存在） |
   | --- | --- | --- |
-  | 密码学 | `(npl crypto)` | `crypto-digest/hmac/pbkdf2-hmac/hkdf/argon2id/aead-encrypt/aead-decrypt/random-bytes/constant-time=?/key-generate/sign/verify/certificate-info` |
+  | 密码学 | `(npl crypto)` | `crypto-digest`、`crypto-hmac`、`crypto-pbkdf2-hmac`、`crypto-hkdf`、`crypto-argon2id`、`crypto-aead-encrypt`、`crypto-aead-decrypt`、`crypto-random-bytes`、`crypto-constant-time=?`、`crypto-key-generate`、`crypto-sign`、`crypto-verify`、`crypto-certificate-info`（**注意全部带 `crypto-` 前缀**；另有 `crypto-available?`/`crypto-argon2id-available?`） |
   | 精确十进制/货币 | `(npl decimal)` `(npl money)` | `string->decimal`、`decimal-quantize/divide`、`make-money`、`money-parse/->string/allocate`、`currency-by-code`、`register-currency!` |
   | 二进制/UUID | `(npl binary)` `(npl uuid)` | base64/hex、endian codec、`bytevector-constant-time=?`、`uuid-v4/v7` |
   | Unicode/IDNA/PRECIS | `(npl unicode)` `(npl idna)` `(npl precis)` | `string-normalize`、`domain->ascii`、`precis-prepare` |
   | 持久结构 | `(npl data map)` `(npl data hash-map/hash-set/pvector/typed-vector)` | SRFI 146 有序 map + HAMT/pvector/typed vector |
   | 服务端 TLS + 异步引擎 | `(npl tls)` | `make-tls-server-config`、`tls-server-config-reload!`、`make-tls-session`、`tls-session-feed!/handshake!/read!/write!/drain!`、`tls-session-output-pending`、`tls-session-channel-binding`、`tls-session-sni/alpn` |
-  | 等待原语 | `(npl net)` | `make-poll-set`、`poll-set-add!`、`poll-set-add-waker!`、`poll-set-wait!`、`make-waker`、`waker-set!` |
-  | DBI + 结构化错误 | `(npl dbi)` + `(npl dbi sqlite3)` | `dbi-open/exec/query-alist/with-transaction`、`dbi-error-sqlstate/constraint/transient?` |
+  | 等待原语 | `(npl net)` | `make-poll-set`、`poll-set-add!`、`poll-set-add-waker!`、`poll-set-wait!`、`make-waker`、`waker-set!`（poll-set 为**单所有者、非线程安全**，跨线程只能 `waker-set!`） |
+  | 虚拟线程 | `(npl thread virtual)` | `make-virtual-thread`、`virtual-thread-start!/join!/yield!/block!/sleep!`、`current-virtual-thread` |
+  | HTTP 服务端 | `(npl http)` | `http-server-start`（host/port/handler/max-connections/idle-timeout）、`http-server-stop`、`http-serve`；**无服务端 TLS**（`current-http-tls-config` 只作用于客户端），HTTPS 需 `(npl tls)` 自建或反代终止 |
+  | DBI + 结构化错误 | `(npl dbi)` + `(npl dbi sqlite3)` | `dbi-open/exec/query-alist/with-transaction`、`dbi-error-sqlstate/constraint/transient?`、`dbi-driver-set-error-info!` |
   | JSON 增强 | `(npl json)` | `json-number-type`、`json-canonicalize`/`json->canonical-string`（JCS）、`json-pointer-get/parse`、`json-raw-number-*` |
   | 测试 | `(npl test)` | SRFI 64 兼容：`test-begin/test-equal/test-error/...` |
 
@@ -96,8 +98,8 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 
 ## 7. Agent 工作守则
 
-1. 动手前先读 `docs/PLAN.md` 对应阶段与 `docs/adr/` 中与任务相关的决策；协议状态记入 `docs/protocol-matrix.md`。
-2. 一次只推进一个清晰的小增量，必须带测试；改完运行 `npl pkg resolve`（若改清单）和 `npl test`，编译通过才算完成。
+1. 动手前先读 `docs/PLAN.md` 对应阶段、`docs/EXECUTION-PLAN.md` 当前迭代定义与 `docs/adr/` 中与任务相关的决策；按 `docs/tasks/README.md` 的选取算法从 `docs/tasks/` 取**一个**任务，实现其 `docs/tests/` 绑定的全部用例；协议状态记入 `docs/protocol-matrix.md`，完成度记入 `docs/TRACEABILITY.md`。
+2. 一次只推进一个清晰的小增量，必须带测试；改完运行 `npl pkg resolve`（若改清单）和 `npl test`，编译通过才算完成；迭代退出门禁见 `docs/EXECUTION-PLAN.md` §7。
 3. 新增数据库表时：先在 `pkgs/storage/migrations/` 增加 SQL 源文件并运行 `scripts/gen-migrations.scm`，再更新 `docs/schema-migrations.md`，最后 `npl test` 验证。
 4. 遵循 §5 的精确数值/时间/ID/SQL 纪律；保持双后端（SQLite/PG）可移植。
 5. 发现工具链 API 与本文件描述不符时，以 `~/.npl/dist/current/share/npl/lib/` 实际源码为准，并更新本文件。

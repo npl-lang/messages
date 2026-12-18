@@ -4,6 +4,7 @@
 > 本文自包含：XMPP 全部细节内联在 §9，不依赖其他文档。
 > 状态：`TESTED` 单测通过；`BUILT` 编译通过未端到端验证；`STUB` 桩；`TODO` 未实现。
 > 完成判定见 §24。**没有用例或期望值的条目不合格。**
+> 执行顺序与编号化拆分见 `docs/EXECUTION-PLAN.md` / `docs/tasks/`；逐条用例与期望值见 `docs/tests/`；完成状态账本见 `docs/TRACEABILITY.md`。
 
 ---
 
@@ -248,7 +249,7 @@
 
 ### 9.6 `lib/xmpp/sm.sld` — `TODO`
 - `sm-enable`/`sm-enabled`/`sm-handle`/`sm-ack h`/`sm-request`/`sm-resume`/`sm-failed`。
-- 状态：`accepted→running→resume→resumed|failed`。
+- 状态：`accepted→running→resume→resumed / failed`。
 - 用例：序号递增、ack 丢包恢复、非法 h 拒绝、resume TTL 过期 `sm-failed`。
 
 ### 9.7 `lib/xmpp/errors.sld` — `TODO`

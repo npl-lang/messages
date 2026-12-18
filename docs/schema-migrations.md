@@ -1,6 +1,7 @@
 # Database Schema Version Migration — 中央登记表
 
 > 这是本项目 **Schema 版本迁移的唯一管理入口**。新增、修改、回滚任何表结构都从本文件登记开始。
+> 0005–0056 的逐版任务/用例/迭代计划见 `docs/tasks/01-foundation.md` 的 `T-SCHEMA-*` 与 `docs/TRACEABILITY.md` §6；用例见 `docs/tests/01-foundation.md` 的 `TC-SCHEMA-*`。
 
 ## 1. 事实来源与生成关系
 
