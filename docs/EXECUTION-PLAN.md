@@ -19,7 +19,7 @@
 | 作业 | `jobs/queue.sld`（入队/认领/ack/fail/退避） | worker、租约过期、死信、outbox 投递 |
 | 测试设施 | `testkit` clock/db/fixtures；`npl test` 可跑 | 无协议夹具内容、无假 DNS/TLS、无脚本化 XMPP 客户端、无 E2E/互通脚本、无 CI 配置 |
 | 平台包 | `telemetry`(metrics/health/log)、`dns`(wire/resolver)、`web`(router/middleware/fetch/sse)、`dbi-postgresql`(桩) | 各包 "BUILT/待补" 部分、`web/server`、libpq 真驱动 |
-| 协议包 | `pkgs/xmpp` 与 `pkgs/activity-pub` **仅有占位 `package.meta` + `src/main.scm`** | 一切协议代码 |
+| 协议包 | `pkgs/xmpp` 与 `pkgs/activity-pub` **仅有占位 `package.meta` + `package.lock`**（无 libraries / tools；原 `(display 42)` 占位入口已清理） | 一切协议代码 |
 | 领域包 | 无 | `auth` `encryption` `session` `connection` `messaging` `presence` `s2s` `pubsub` `muc` `microblog` `federation` `bot` 全部 |
 
 ### 1.2 文档现状

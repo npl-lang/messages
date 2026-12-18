@@ -1,1 +1,1 @@
-(package (schema-version 3) (name activity-pub) (version "0.1.0") (tools (activity-pub "src/main.scm")))
+(package (schema-version 3) (name activity-pub) (version "0.1.0"))
