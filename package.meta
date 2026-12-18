@@ -1,0 +1,17 @@
+(package
+  (schema-version 3)
+  (name npl-messages)
+  (version "0.1.0")
+  (libraries
+    ((messages config)    "lib/messages/config.sld")
+    ((messages context)   "lib/messages/context.sld")
+    ((messages hooks)     "lib/messages/hooks.sld")
+    ((messages lifecycle) "lib/messages/lifecycle.sld")
+    ((messages bridge)    "lib/messages/bridge.sld")
+    ((messages app)       "lib/messages/app.sld")
+    ((messages cli)       "lib/messages/cli.sld"))
+  (tools (messages "src/main.scm"))
+  (tests "tests/config.scm" "tests/hooks.scm" "tests/smoke.scm")
+  (dependencies
+    (path "pkgs/storage")
+    (path "pkgs/jobs")))

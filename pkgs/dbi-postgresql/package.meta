@@ -1,0 +1,1 @@
+(package (schema-version 3) (name dbi-postgresql) (version "0.1.0") (tools (dbi-postgresql "src/main.scm")))

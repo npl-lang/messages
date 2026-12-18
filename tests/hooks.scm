@@ -1,0 +1,18 @@
+(import (scheme base) (npl test) (messages hooks))
+
+(test-begin "messages-hooks")
+(let ((h (make-hooks))
+      (log '()))
+  (hook-register! h 'sync 'ping (lambda (n) (set! log (cons (list 'a n) log)) n))
+  (hook-register! h 'sync 'ping (lambda (n) (set! log (cons (list 'b n) log)) (* n 2)))
+  (hook-register! h 'after-commit 'ping
+                  (lambda (n) (set! log (cons (list 'after n) log)) 'after))
+  (test-equal "two sync hooks" 2 (hook-count h 'sync 'ping))
+  (test-equal "one after-commit hook" 1 (hook-count h 'after-commit 'ping))
+  (test-equal "sync results" '(10 20) (hook-emit! h 'sync 'ping 10))
+  (test-equal "after results" '(after) (hook-emit! h 'after-commit 'ping 10))
+  (test-equal "call order" '((after 10) (b 10) (a 10)) log)
+  (test-equal "unknown event" '() (hook-emit! h 'sync 'nope 1))
+  (hook-clear! h)
+  (test-equal "cleared" 0 (hook-count h 'sync 'ping)))
+(test-end "messages-hooks")

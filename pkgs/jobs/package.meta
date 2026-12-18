@@ -1,0 +1,9 @@
+(package
+  (schema-version 3)
+  (name jobs)
+  (version "0.1.0")
+  (libraries
+    ((jobs queue) "lib/jobs/queue.sld"))
+  (tests "tests/queue.scm")
+  (dependencies
+    (path "../storage")))

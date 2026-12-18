@@ -1,0 +1,96 @@
+(define-library (messages config)
+  ;; 配置读取与校验：S 表达式文件 + 环境变量覆盖。
+  ;; 文件形如：((domain "example.org") (data-dir "./data")
+  ;;           (db (driver sqlite3) (dsn "./data/messages.db"))
+  ;;           (xmpp (port 5222)) (log-level "info"))
+  (export config? config-domain config-data-dir config-driver config-dsn
+          config-log-level config-xmpp-port config-ref config->alist
+          default-config load-config config-valid? config-from-alist)
+  (import (scheme base)
+          (scheme file)
+          (scheme read)
+          (scheme process-context)
+          (npl fs))
+  (begin
+    (define-record-type <config>
+      (%make-config data)
+      config?
+      (data %config-data))
+
+    (define (default-config)
+      (%make-config
+        (list (cons 'domain "localhost")
+              (cons 'data-dir "./data")
+              (cons 'db-driver 'sqlite3)
+              (cons 'db-dsn "./data/messages.db")
+              (cons 'log-level "info")
+              (cons 'xmpp-port 5222))))
+
+    (define (alist-value al k d)
+      (let ((p (assq k al)))
+        (if p (cdr p) d)))
+
+    ;; 配置文件里的条目形如 (domain "x")，cdr 是单元素列表；
+    ;; 内部 alist 则是点对 (domain . "x")。统一取“值”。
+    (define (entry-value al k d)
+      (let ((p (assq k al)))
+        (cond ((not p) d)
+              ((pair? (cdr p)) (if (null? (cdr p)) d (car (cdr p))))
+              (else (cdr p)))))
+
+    (define (config-ref cfg key . maybe-default)
+      (let ((d (if (null? maybe-default) #f (car maybe-default))))
+        (alist-value (%config-data cfg) key d)))
+
+    (define (config-domain cfg)    (config-ref cfg 'domain))
+    (define (config-data-dir cfg)  (config-ref cfg 'data-dir))
+    (define (config-driver cfg)    (config-ref cfg 'db-driver))
+    (define (config-dsn cfg)       (config-ref cfg 'db-dsn))
+    (define (config-log-level cfg) (config-ref cfg 'log-level))
+    (define (config-xmpp-port cfg) (config-ref cfg 'xmpp-port))
+    (define (config->alist cfg)    (%config-data cfg))
+
+    (define (config-from-alist al)
+      (let* ((db (alist-value al 'db '()))
+             (xmpp (alist-value al 'xmpp '())))
+        (%make-config
+          (list (cons 'domain    (entry-value al 'domain "localhost"))
+                (cons 'data-dir  (entry-value al 'data-dir "./data"))
+                (cons 'db-driver (entry-value db 'driver
+                                   (entry-value al 'db-driver 'sqlite3)))
+                (cons 'db-dsn    (entry-value db 'dsn
+                                   (entry-value al 'db-dsn "./data/messages.db")))
+                (cons 'log-level (entry-value al 'log-level "info"))
+                (cons 'xmpp-port (entry-value xmpp 'port
+                                   (entry-value al 'xmpp-port 5222)))))))
+
+    (define (env-over! data key var conv)
+      (let ((v (get-environment-variable var)))
+        (when v
+          (let ((p (assq key data)))
+            (when p (set-cdr! p (conv v)))))))
+
+    (define (env-apply! cfg)
+      (let ((data (%config-data cfg)))
+        (env-over! data 'domain    "MESSAGES_DOMAIN"    (lambda (v) v))
+        (env-over! data 'data-dir  "MESSAGES_DATA_DIR"  (lambda (v) v))
+        (env-over! data 'db-driver "MESSAGES_DB_DRIVER" string->symbol)
+        (env-over! data 'db-dsn    "MESSAGES_DB_DSN"    (lambda (v) v))
+        (env-over! data 'log-level "MESSAGES_LOG_LEVEL" (lambda (v) v))
+        (env-over! data 'xmpp-port "MESSAGES_XMPP_PORT" string->number)
+        cfg))
+
+    (define (load-config path)
+      (env-apply!
+        (if (and path (fs-file? path))
+            (call-with-input-file path
+              (lambda (p) (config-from-alist (read p))))
+            (default-config))))
+
+    (define (config-valid? cfg)
+      (and (string? (config-domain cfg))
+           (> (string-length (config-domain cfg)) 0)
+           (memq (config-driver cfg) '(sqlite3 postgresql))
+           (integer? (config-xmpp-port cfg))
+           (>= (config-xmpp-port cfg) 1)
+           (<= (config-xmpp-port cfg) 65535)))))

@@ -1,0 +1,9 @@
+build/
+*.o
+*.nplm
+*.obj
+*.dll
+*.dylib
+*.a
+*.so
+data/

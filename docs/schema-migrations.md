@@ -1,0 +1,48 @@
+# Database Schema Version Migration — 中央登记表
+
+> 这是本项目 **Schema 版本迁移的唯一管理入口**。新增、修改、回滚任何表结构都从本文件登记开始。
+
+## 1. 事实来源与生成关系
+
+| 角色 | 位置 | 说明 |
+| --- | --- | --- |
+| **唯一事实来源** | `pkgs/storage/migrations/*.sql` | 可读的迁移 SQL，按 `0001_<name>.sql` 编号；只增不改 |
+| 生成脚本 | `scripts/gen-migrations.scm` | 读取 SQL 源文件，生成内嵌数据 |
+| 生成物（勿手改） | `pkgs/storage/lib/storage/migration-data.sld` | 供 `nplc` 单文件编译，不依赖运行时资源路径 |
+| 执行库 | `pkgs/storage/lib/storage/migrations.sld` | 把生成数据包装为 `<migration>` 记录 |
+| 执行入口 | `(storage db)` 的 `migrate!` / `messages migrate` | 迁移执行器与 `schema_migrations` 版本表 |
+| 状态检查 | `messages doctor` | 读取当前版本并校验 |
+
+运行顺序：
+
+```sh
+npli scripts/gen-migrations.scm        # SQL -> migration-data.sld
+npl build --lib                        # 重新编译
+npl test                               # 验证迁移可重复执行
+```
+
+## 2. 版本登记表
+
+| 版本 | 名称 | SQL 源文件 | 涉及表 | 说明 |
+| --- | --- | --- | --- | --- |
+| 1 | `schema_migrations` | `pkgs/storage/migrations/0001_schema_migrations.sql` | `schema_migrations` | 建立版本表（version 主键、name、applied_at） |
+| 2 | `accounts` | `pkgs/storage/migrations/0002_accounts.sql` | `accounts` | 账户身份（domain + username 唯一） |
+| 3 | `jobs` | `pkgs/storage/migrations/0003_jobs.sql` | `jobs`、`jobs_ready_idx` | 持久化任务队列与就绪索引 |
+| 4 | `audit_log` | `pkgs/storage/migrations/0004_audit_log.sql` | `audit_log` | 管理动作与安全事件审计 |
+
+当前最新版本：**4**（`messages doctor` 可实时读取）。
+
+## 3. 新增迁移的流程
+
+1. 在 `pkgs/storage/migrations/` 新建 `0005_<name>.sql`，版本号连续递增；SQL 必须同时兼容 SQLite 与 PostgreSQL（可移植子集见 `docs/PLAN.md` §6.3）。
+2. 运行 `npli scripts/gen-migrations.scm` 重新生成 `migration-data.sld`。
+3. 在上表追加一行，更新“当前最新版本”。
+4. 在 `pkgs/storage/tests/migrations.scm` 增加断言（新表存在、版本递增、重复迁移幂等）。
+5. 运行 `npl pkg resolve`（若改清单）、`npl build --lib`、`npl test`、`npl run messages doctor`。
+
+## 4. 纪律
+
+- 已发布的迁移 SQL **只增不改**；需要变更表结构时新增迁移，不修改旧文件。
+- 迁移必须在单事务内执行；失败时回滚，不写入版本表。
+- 幂等性：迁移 SQL 使用 `IF NOT EXISTS`；执行器在事务外先检查版本，避免重复执行。
+- 双后端：同一套 SQL 在 SQLite 与 PostgreSQL 的 CI 矩阵中跑通后才算完成。

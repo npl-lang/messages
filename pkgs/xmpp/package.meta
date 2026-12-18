@@ -1,0 +1,1 @@
+(package (schema-version 3) (name xmpp) (version "0.1.0") (tools (xmpp "src/main.scm")))
