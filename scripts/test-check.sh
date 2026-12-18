@@ -11,7 +11,7 @@ FAIL=0
 ok()  { echo "PASS  $1"; PASS=$((PASS + 1)); }
 bad() { echo "FAIL  $1 :: $2"; FAIL=$((FAIL + 1)); }
 
-TMP="${TMPDIR:-/private/var/folders/2c/99km9vvs33xdxhbl_8mjdcv00000gp/T/opencode}"
+TMP="${TMPDIR:-/tmp}"
 OUT="$TMP/messages-ci-check-$$.log"
 trap 'rm -f "$OUT"' EXIT INT TERM
 

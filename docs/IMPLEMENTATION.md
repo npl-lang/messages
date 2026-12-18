@@ -450,4 +450,4 @@
 - 实测（2026-12-18）：`sh scripts/test-check.sh` → `PASS=10 FAIL=0`，末行 `ci-check passed`；`sh scripts/check.sh` → `check passed`（退出 0）。
 - 结构回归：`tests/ci.scm`（`npl test` 内断言 `scripts/check.sh` 含三条命令与 `NPL_FLAGS`）。
 
-> 工具链事实：`npl test` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。此行为与 `docs/AGENT-RULES.md` §3「构建与测试全绿」的字面退出码口径不一致，待 `T-DOC-006` 一致性脚本登记。
+> 工具链事实：`npl test` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。**门禁补强（T-CI-001 review 修复）**：`scripts/check.sh` 同样捕获并扫描 `npl test` 输出，出现 `FAIL` 即整体退出非零；该事实已写入 `docs/AGENT-RULES.md` §3 第 3 条与 §8 第 5 条，PR 门禁口径同步更新。
