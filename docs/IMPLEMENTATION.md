@@ -283,7 +283,12 @@
 - `stanza-error original condition type [text]`、`stream-error condition [text]`、`condition->http-like code`。
 - 用例 `tests/errors.scm`：上表逐条往返；未知条件→`undefined-condition`。
 
-### 9.8 `lib/xmpp/stream-features.sld` — `TODO`
+### 9.8 `lib/xmpp/stream-features.sld` — `TESTED`（T-XMPP-006）
+- `features-for ctx phase`：pre-tls=mechanisms(PLAIN)、post-sasl=bind、post-bind=空；未知 phase 抛 error。实测：`npl test --all` 29 passed。
+### 9.4b `lib/xmpp/sasl.sld` — `TESTED`（T-XMPP-007）
+- `advertise-sasl`/`sasl-select`/`sasl-step`/`plain-allowed?`：PLAIN base64( user pass) 编解码，verify 回调，成功/失败 SXML，回环明文判定。实测同上。
+### 9.5c `lib/xmpp/bind.sld` — `TESTED`（T-XMPP-008）
+- `bind-request`/`bind-result`/`bind-error`/`choose-resource`：UUID v7 资源、reject/override、空 resource bad-request。实测同上。
 - `features-for ctx phase` → 按 `pre-tls`/`post-tls`/`post-sasl`/`post-bind` 返回 features（STARTTLS、SASL、bind、SM、disco）。
 - 用例：阶段顺序；TLS 后不再广播 STARTTLS。
 
