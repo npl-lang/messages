@@ -1,0 +1,1 @@
+(npl-lock (format 1) (git) (packages ("373f785e6be10921493521c41b78e75625066b2f8e9293b5ae2ed9f716f29c63" ()) ("4929fbe404ceaca150dec7f3b788d23a7f444b4d58eac8fce32723a1fed51908" ()) ("f41d5f17dd2519d02f571783cb8fb4aadab1067b2e0792ce7cec9be474753302" ((path "../session") (path "../xmpp")))))

@@ -1,0 +1,8 @@
+(package
+  (schema-version 3)
+  (name messaging)
+  (version "0.1.0")
+  (libraries
+    ((messaging router) "lib/messaging/router.sld"))
+  (tests "tests/router.scm")
+  (dependencies (path "../session") (path "../xmpp")))

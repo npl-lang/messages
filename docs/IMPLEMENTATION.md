@@ -394,8 +394,8 @@
 - `identity.sld`：`verify-hostname` → CN/SAN/通配符/过期。
 - `bidi.sld`：`bidi-request/accept` → XEP-0288 握手。
 
-## 16. `pkgs/messaging/` — `TODO`
-- `router.sld`：`route-message`/`route-presence`/`route-iq`/`priority-of` → RFC 6121 规则、多资源、离线、跨域。
+## 16. `pkgs/messaging/` — `wip`
+- `lib/messaging/router.sld` — `TESTED`（T-MSG-001，I1 子集）：`route-message` 在线投递，from 强制改为发送者 full JID，to 重写，full JID 指定/不存在 `item-not-found`，离线 `recipient-unavailable`，缺 to `bad-request`，FIFO，背压。实测：`npl test --all` 33 passed / 0 failed。
 - `offline.sld`：`store-offline`/`fetch-offline`/`expire-offline` → 延迟戳、保留期。
 - `mam.sld`/`rsm.sld`/`carbons.sld`/`receipts.sld`/`chatstate.sld`/`correction.sld`/`markers.sld`/`ids.sld`/`retraction.sld`/`reactions.sld`/`reply.sld`/`encryption-marker.sld`/`push.sld` → 见 §9.9 对应 XEP。
 
