@@ -19,4 +19,5 @@
     (path "pkgs/telemetry")
     (path "pkgs/dns")
     (path "pkgs/web")
-    (path "pkgs/dbi-postgresql")))
+    (path "pkgs/dbi-postgresql")
+    (path "pkgs/connection")))

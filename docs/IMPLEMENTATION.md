@@ -345,8 +345,10 @@
 - `lib/session/registry.sld`：`make-registry`、`register-session`、`unregister-session`、`sessions-for-bare`、`route-to-resource`、`set-presence-priority`、`sm-state-get/put`。
 - 用例 `tests/registry.scm`：并发注册、资源冲突、优先级路由、离线回退。
 
-## 14. `pkgs/connection/` — `TODO`
-- `lib/connection/c2s.sld`：`start-listener`、`accept-loop`、`handle-stream`、`do-starttls`、`do-sasl`、`do-bind`、`io-pump`（poll-set+waker+异步 TLS）、`enqueue-outbound`（有界队列/背压）、`close-session`。
+## 14. `pkgs/connection/` — `wip`
+- `lib/connection/transport.sld` — `TESTED`（T-CONN-001）：`transport-read!/write!/close!` 统一接口 + 明文 TCP 实现（`make-tcp-transport`/`tcp-transport-connect`/`tcp-transport-listen`/`tcp-transport-accept`/`tcp-transport-close-listener!`）；底层 socket 异常统一映射为 EOF 或 `transport-closed` 错误；预留 TLS/WS 替换点（ADR-0003）。
+  - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`，无 `FAIL` 输出。
+- `lib/connection/c2s.sld` — `TODO`（T-CONN-002）：`start-listener`、`accept-loop`、`handle-stream`、`do-starttls`、`do-sasl`、`do-bind`、`io-pump`（poll-set+waker+异步 TLS）、`enqueue-outbound`（有界队列/背压）、`close-session`。
 - 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
 
 ## 15. `pkgs/s2s/` — `TODO`
