@@ -253,7 +253,11 @@
 - `string->jid s`（localpart `UsernameCaseMapped`、resource `OpaqueString`、domain IDNA2008）、`jid->string`、`jid-bare/full/domain/localpart/resource`、`jid=?`、`valid-jid?`、`valid-domain?`、`precis-prepare profile s`、`idna-to-ascii domain`。
 - 用例（`pkgs/xmpp/tests/jid.scm`，TC-XMPP-018..023）：ASCII 大小写归一、resource 大小写保留、各访问器、空格/空 label/256 字节域名拒绝、jid=? 归一相等。I1 子集仅 ASCII；`straße.de`→`xn--strae-oqa.de`、同形字符属 I2（T-XMPP-009）。实测：`npl test --all` 27 passed / 0 failed。
 
-### 9.3 `lib/xmpp/stanza.sld` — `TODO`
+### 9.3 `lib/xmpp/stanza.sld` — `TESTED`（T-XMPP-004）
+- `make-message/iq/presence` + 访问器 + `validate-stanza`：位置属性 (from to type id [lang])，IQ type 白名单，非法顶层元素 #f。实测：`npl test --all` 28 passed。
+### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TODO`
+### 9.5b `lib/xmpp/errors.sld` — `TESTED`（T-XMPP-005）
+- `stanza-error`/`stream-error`/`condition->http-like`：6 个 I1 条件类型映射 + 未知归一 undefined-condition + text 转义。实测同上。
 - `make-message/make-iq/make-presence attrs children`、`stanza-type/id/from/to/lang`、`validate-stanza s`、`stanza-error original condition type`、`stream-error condition`。
 - 用例 `tests/stanza.scm`：三种 stanza 合法/非法；错误类型映射；`id`/`from`/`to` 保留。
 

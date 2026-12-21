@@ -8,6 +8,7 @@
           (npl uuid))
   (begin
     (define (escape s attr?)
+      (if (not (string? s)) (set! s "") #f)
       (let ((out (open-output-string)))
         (let loop ((i 0))
           (if (= i (string-length s))
@@ -66,7 +67,9 @@
                (display " " out)
                (display (name->string (car a)) out)
                (display "='" out)
-               (display (escape (cdr a) #t) out)
+               (let ((d (cdr a)))
+                 (let ((val (if (pair? d) (car d) d)))
+                   (display (escape val #t) out)))
                (display "'" out))
              (sort-attrs attrs))
            (if (null? children)
