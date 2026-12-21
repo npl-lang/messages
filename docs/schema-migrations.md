@@ -30,8 +30,9 @@ npl test                               # 验证迁移可重复执行
 | 2 | `accounts` | `pkgs/storage/migrations/0002_accounts.sql` | `accounts` | 账户身份（domain + username 唯一） |
 | 3 | `jobs` | `pkgs/storage/migrations/0003_jobs.sql` | `jobs`、`jobs_ready_idx` | 持久化任务队列与就绪索引 |
 | 4 | `audit_log` | `pkgs/storage/migrations/0004_audit_log.sql` | `audit_log` | 管理动作与安全事件审计 |
+| 5 | `account_credentials` | `pkgs/storage/migrations/0005_account_credentials.sql` | `account_credentials` | 非 SCRAM 口令（Argon2id 哈希），account_id 唯一 |
 
-当前最新版本：**4**（`messages doctor` 可实时读取）。
+当前最新版本：**5**（`messages doctor` 可实时读取）。
 
 ## 3. 新增迁移的流程
 

@@ -99,7 +99,7 @@
                            "application/json")))
         (router-add! router "GET" "/readyz"
           (lambda (req)
-            (if (and (db-health st) (= (store-version st) 4))
+            (if (and (db-health st) (= (store-version st) 5))
                 (text-response 200 "OK" "ready\n" "text/plain")
                 (text-response 503 "Service Unavailable" "not ready\n" "text/plain"))))
         (router-add! router "GET" "/metrics"

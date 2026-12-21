@@ -56,13 +56,15 @@
         (store-version st)))
 
     (define (store-version st)
-      (let ((row (dbi-query-one
-                   (storage-conn st)
-                   "SELECT COALESCE(MAX(version),0) FROM schema_migrations"
-                   '())))
-        (if (and row (vector? row) (> (vector-length row) 0))
-            (vector-ref row 0)
-            0)))
+      ;; 未迁移的干净库尚无 schema_migrations 表，版本视为 0（teardown 后重建）。
+      (guard (_ (else 0))
+        (let ((row (dbi-query-one
+                     (storage-conn st)
+                     "SELECT COALESCE(MAX(version),0) FROM schema_migrations"
+                     '())))
+          (if (and row (vector? row) (> (vector-length row) 0))
+              (vector-ref row 0)
+              0))))
 
     (define (db-health st)
       (guard (_ (else #f))

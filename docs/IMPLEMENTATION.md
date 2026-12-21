@@ -120,7 +120,7 @@
 - `migration?`、`migration-version/name/sql m`。
 - `migration-list` → 全部迁移记录。
 - `migrations-up-to n` → 版本 ≤ n 的迁移。
-- 用例（`tests/migrations.scm`）：版本 4 存在；`migrations-up-to 2` 返回 2 条。
+- 用例（`tests/migrations.scm`）：版本 5 存在（生成物与 5 个 SQL 源一致）；`migrations-up-to 2` 返回 2 条。
 
 ### 2.4 `lib/storage/db.sld` — `TESTED`
 - `open-storage driver dsn` → SQLite 应用 pragmas；PG 调 `dbi-open 'postgresql`（需先注册驱动）。
@@ -129,7 +129,7 @@
 - `store-version st` → 当前最大版本。
 - `db-health st` → `SELECT 1` 是否成功。
 - 内部 `migration-applied? conn v`。
-- 用例（`tests/migrations.scm`）：版本 4；重复迁移幂等；health 真；accounts 表存在；版本表 4 行。
+- 用例（`tests/migrations.scm`）：版本 5；重复迁移幂等；health 真；accounts/account_credentials 表存在；版本表 5 行；setup/teardown（临时文件库关闭重开、删库重建）。
 
 ### 2.5 `migrations/0001..0004.sql` — `TESTED`
 - `0001_schema_migrations.sql`：版本表。
@@ -176,7 +176,7 @@
 ## 4. `pkgs/testkit/`
 
 - `lib/testkit/clock.sld` — `TESTED`：`real-now-ms`、`clock-now c`、`make-fake-clock [t]`、`fake-clock?`、`fake-clock-now/set!/advance!`。用例 `tests/clock.scm`：初始 1000；+250→1250；set 5000；real>0。
-- `lib/testkit/db.sld` — `TESTED`：`make-test-db`（内存 SQLite+迁移）、`with-test-db proc`。用例 `tests/db.scm`：health 真、版本 4、版本表 4 行。
+- `lib/testkit/db.sld` — `TESTED`：`make-test-db`（内存 SQLite+迁移）、`with-test-db proc`。用例 `tests/db.scm`：health 真、版本 5、版本表 5 行。
 - `lib/testkit/fixtures.sld` — `BUILT`：`fixture-root`（参数）、`fixture-path name`、`fixture-string name`。用例 `tests/fixtures.scm` `TODO`。
 - 待补：`lib/testkit/fake-dns.sld`（`make-fake-resolver`）、`lib/testkit/fake-tls.sld`、`lib/testkit/xmpp-client.sld`、`tests/fixtures/*.xml`。
 
