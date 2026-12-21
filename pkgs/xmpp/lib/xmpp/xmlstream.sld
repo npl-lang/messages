@@ -1,6 +1,6 @@
 (define-library (xmpp xmlstream)
   ;; XMPP 增量 XML 流解析器（T-XMPP-001 / XD §1.1）。
-  (export make-stream-parser default-limits stream-parser?
+  (export make-stream-parser make-limits default-limits stream-parser?
           feed! next-stanza reset-parser! stream-close
           stream-open stream-id stream-to stream-version stream-xmlns stream-closed?
           xmpp-stream-error? xmpp-stream-error-condition)

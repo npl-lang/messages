@@ -20,7 +20,8 @@
           (web router)
           (web middleware)
           (telemetry metrics)
-          (telemetry health))
+          (telemetry health)
+          (connection c2s))
   (begin
     (define (say . xs)
       (for-each display xs)
@@ -130,6 +131,9 @@
                 (health (make-health)))
             (metric-register! metrics 'http_requests_total 'counter "HTTP requests")
             (health-set! health 'db (db-health st) "")
+            ;; 启动 c2s 监听器（XMPP 客户端）
+            (let ((ctx (make-c2s-context (config-domain cfg))))
+              (start-listener ctx (config-xmpp-host cfg) (config-xmpp-port cfg)))
             (say (string-append "listening on " (config-http-host cfg) ":"
                                 (number->string (config-http-port cfg))))
             (http-serve (config-http-host cfg) (config-http-port cfg)

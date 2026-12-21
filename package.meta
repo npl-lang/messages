@@ -21,4 +21,7 @@
     (path "pkgs/web")
     (path "pkgs/dbi-postgresql")
     (path "pkgs/connection")
-    (path "pkgs/auth")))
+    (path "pkgs/auth")
+    (path "pkgs/xmpp")
+    (path "pkgs/session")
+    (path "pkgs/messaging")))

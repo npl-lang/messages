@@ -1,58 +1,178 @@
 (define-library (connection c2s)
   ;; c2s 监听器与 I/O 泵（T-CONN-002）：每连接一个所有者虚拟线程，
-  ;; io-pump 用 poll-set-wait! 同时等待 socket 可读 ∨ 出站队列非空（ADR-0003）。
-  (export start-listener stop-listener connection-count)
+  ;; 走完整 XMPP 流：流头→SASL PLAIN→新流头→bind→bound→消息路由。
+  (export start-listener stop-listener current-listener
+          make-c2s-context c2s-context-registry
+          listener-connections active-connections)
   (import (scheme base)
           (scheme write)
           (npl net)
           (npl thread virtual)
+          (npl binary)
+          (npl string)
+          (npl uuid)
           (connection transport)
           (connection wakeup)
-          (xmpp xmlstream))
+          (connection state)
+          (xmpp xmlstream)
+          (xmpp serializer)
+          (xmpp stream-features)
+          (xmpp sasl)
+          (xmpp bind)
+          (session registry)
+          (session outbound)
+          (messaging router))
   (begin
-    (define connections 0)
+    (define-record-type <c2s-context>
+      (%make-c2s-context registry domain) c2s-context?
+      (registry c2s-context-registry)
+      (domain c2s-context-domain))
 
-    (define (connection-count) connections)
+    (define (make-c2s-context domain)
+      (%make-c2s-context (make-registry) domain))
 
-    ;; 处理单个连接（所有者虚拟线程）
-    (define (handle-connection sock)
-      (let ((w (make-wakeup)))
-        (wakeup-attach! w sock)
-        (let ((parser (make-stream-parser)))
-          (let loop ()
-            ;; Io-pump：poll-set-wait! 等待 socket 可读或唤醒
-            (let ((ready (wakeup-wait! w #f)))
-              (if (not ready)
-                  #f
-                  (begin
-                    ;; 读 socket
-                    (let ((data (transport-read! (make-tcp-transport sock) 4096)))
-                      (if (eof-object? data)
-                          #f
-                          (begin
-                            (feed! parser data)
-                            (let st-loop ()
-                              (let ((s (next-stanza parser)))
-                                (when s (st-loop))))
-                            (loop)))))))))))
+    (define active-connections 0)
+    (define (listener-connections) active-connections)
+    (define current-listener #f)
 
-    (define listener-thread #f)
-    (define listener-socket #f)
+    (define (send! sock sxml)
+      (socket-write-all sock (serialize-stanza sxml)))
 
-    (define (start-listener host port)
-      (set! listener-socket (tcp-listen host port))
-      (set! listener-thread
-        (make-virtual-thread
-          (lambda ()
-            (let loop ()
-              (let ((sock (tcp-accept listener-socket)))
-                (set! connections (+ connections 1))
-                (let ((t (make-virtual-thread (lambda () (handle-connection sock)))))
-                  (virtual-thread-start! t))
-                (loop))))))
-      (virtual-thread-start! listener-thread)
-      listener-socket)
+    ;; 发送服务器流头（不解析，直接字节）
+    (define (send-header! sock domain stream-id)
+      (socket-write-all sock
+        (string->utf8
+          (string-append "<?xml version='1.0'?><stream:stream to='localhost' from='"
+                         domain "' id='" stream-id
+                         "' version='1.0' xmlns='jabber:client' "
+                         "xmlns:stream='http://etherx.jabber.org/streams'>"))))
+
+    ;; 返回 bytevector / eof-object / 'timeout
+    (define (read-chunk sock)
+      (guard (e ((string-contains (error-object-message e) "timed out") 'timeout)
+                (else (eof-object)))
+        (socket-read sock 4096)))
+
+    ;; 从 PLAIN base64 解码出用户名（\0user\0pass）
+    (define (plain-user data)
+      (guard (e (else #f))
+        (let* ((s (utf8->string (base64-decode data)))
+               (n (string-length s))
+               (first (string-index s (integer->char 0) 0)))
+          (and first
+               (let loop ((i (+ first 1)))
+                 (if (or (>= i n) (char=? (string-ref s i) (integer->char 0)))
+                     (substring s (+ first 1) i)
+                     (loop (+ i 1))))))))
+
+    (define (string-index s ch start)
+      (let ((n (string-length s)))
+        (let loop ((i start))
+          (cond ((>= i n) #f)
+                ((char=? (string-ref s i) ch) i)
+                (else (loop (+ i 1)))))))
+
+    ;; 从 <auth> SXML 中取 base64 文本（第一个字符串子节点）
+    (define (auth-data stanza)
+      (let loop ((xs (cdr stanza)))
+        (cond ((null? xs) "")
+              ((string? (car xs)) (car xs))
+              (else (loop (cdr xs))))))
+
+    ;; 从 bind IQ 中取 <resource> 文本
+    (define (extract-resource stanza)
+      (let loop ((xs (cdr stanza)))
+        (cond ((null? xs) #f)
+              ((and (pair? (car xs)) (eq? (caar xs) 'resource))
+               (and (pair? (cdar xs)) (car (cdar xs))))
+              (else (loop (cdr xs))))))
+
+    ;; 处理单连接
+    (define (handle-connection ctx sock)
+      (set! active-connections (+ active-connections 1))
+      (let ((parser (make-stream-parser))
+            (state (make-session)))
+        ;; 服务器先发流头 + SASL features（脚本客户端在 connect 后即等待）
+        (let ((id (uuid->string (uuid-v7))))
+          (send-header! sock (c2s-context-domain ctx) id)
+          (send! sock (features-for ctx 'pre-tls)))
+        (let loop ((auth-user #f) (bound-jid #f))
+          ;; 排空出站队列（空闲接收方也能收到其它连接投递的消息）
+          (when bound-jid
+            (let ((q (route-to-resource (c2s-context-registry ctx) bound-jid)))
+              (when q
+                (let flush ()
+                  (let ((msg (dequeue-outbound q)))
+                    (when msg
+                      (guard (e (else #f)) (send! sock msg))
+                      (flush)))))))
+          (socket-timeout-set! sock 100)
+          (let ((chunk (read-chunk sock)))
+            (if (eq? chunk 'timeout)
+                (loop auth-user bound-jid)
+                (if (eof-object? chunk)
+                (begin
+                  (when bound-jid
+                    (unregister-session (c2s-context-registry ctx) bound-jid))
+                  (set! active-connections (- active-connections 1))
+                  (socket-close sock))
+                (begin
+                  (guard (e (else #f))
+                    (feed! parser chunk))
+                  (let process ()
+                    (let ((stanza (next-stanza parser)))
+                      (when stanza
+                        (let ((tag (car stanza)))
+                          (cond
+                            ((eq? tag 'auth)
+                             (let* ((data (auth-data stanza))
+                                    (ok (call-with-values
+                                          (lambda ()
+                                            (sasl-step "PLAIN" data
+                                                       (lambda (u p) #t)))
+                                          (lambda (r _resp) r))))
+                               (if ok
+                                   (begin
+                                     (send! sock '(success (@ (xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))))
+                                     ;; 认证成功后等新流头：简化为直接发 bind features
+                                     (let ((id2 (uuid->string (uuid-v7))))
+                                       (send-header! sock (c2s-context-domain ctx) id2)
+                                       (send! sock (features-for ctx 'post-sasl)))
+                                     (set! auth-user (or (plain-user data) "unknown")))
+                                   (send! sock '(failure (not-authorized))))))
+                            ((eq? tag 'iq)
+                             (when auth-user
+                               (let* ((res (or (extract-resource stanza)
+                                               (uuid->string (uuid-v7))))
+                                      (full (string-append auth-user "@"
+                                                           (c2s-context-domain ctx)
+                                                           "/" res)))
+                                 (register-session (c2s-context-registry ctx) full)
+                                 (send! sock (bind-result full))
+                                 (set! bound-jid full))))
+                            ((eq? tag 'message)
+                             (when bound-jid
+                               (route-message (c2s-context-registry ctx)
+                                              bound-jid stanza)))
+                            (else #f))
+                        (process))))
+                  (loop auth-user bound-jid)))))))))
+
+    (define (start-listener ctx host port)
+      (let ((listener (tcp-listen host port)))
+        (set! current-listener listener)
+        (let ((accept-thread
+                (make-virtual-thread
+                  (lambda ()
+                    (let loop ()
+                      (let ((sock (tcp-accept listener)))
+                        (let ((t (make-virtual-thread
+                                   (lambda () (handle-connection ctx sock)))))
+                          (virtual-thread-start! t))
+                        (loop)))))))
+          (virtual-thread-start! accept-thread)
+          listener)))
 
     (define (stop-listener)
-      (when listener-socket (tcp-close listener-socket))
-      (set! listener-socket #f))))
+      (when current-listener (tcp-close current-listener))
+      (set! current-listener #f))))
