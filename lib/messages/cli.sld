@@ -29,7 +29,10 @@
           ((null? xs)
            (%make-cli (or cmd "help") path verbose? help? version? '()))
           ((string=? (car xs) "--")
-           (%make-cli (or cmd "help") path verbose? help? version? (cdr xs)))
+           ;; -- 之后第一个参数作为命令（若尚未确定），其余为 rest。
+           (if (and (not cmd) (pair? (cdr xs)))
+               (%make-cli (cadr xs) path verbose? help? version? (cddr xs))
+               (%make-cli (or cmd "help") path verbose? help? version? (cdr xs))))
           ((string=? (car xs) "--help")
            (loop (cdr xs) cmd path verbose? #t version?))
           ((or (string=? (car xs) "-h")) (loop (cdr xs) cmd path verbose? #t version?))
@@ -45,6 +48,10 @@
           ((starts-with? (car xs) "--config=")
            (loop (cdr xs) cmd (substring (car xs) 9 (string-length (car xs)))
                  verbose? help? version?))
+          ;; 命令已确定后，其余参数（含 --password 等子命令选项）全部进 rest，
+          ;; 不再当作全局选项报错（T-ROOT-006）。
+          (cmd
+           (%make-cli cmd path verbose? help? version? xs))
           ((starts-with? (car xs) "-")
            (error (string-append "未知选项: " (car xs))))
           ((not cmd)

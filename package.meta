@@ -11,7 +11,7 @@
     ((messages app)       "lib/messages/app.sld")
     ((messages cli)       "lib/messages/cli.sld"))
   (tools (messages "src/main.scm"))
-  (tests "tests/config.scm" "tests/hooks.scm" "tests/smoke.scm" "tests/ci.scm")
+  (tests "tests/config.scm" "tests/hooks.scm" "tests/smoke.scm" "tests/ci.scm" "tests/cli.scm")
   (dependencies
     (path "pkgs/storage")
     (path "pkgs/jobs")

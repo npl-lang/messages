@@ -70,11 +70,11 @@
 - `bridge-translate . args` → `TODO`，P3 实现：XMPP↔AP 事件翻译、ID 映射、防回环。
 - 用例（`tests/smoke.scm`）：规则首项；P3 补 ID 映射与防回环用例。
 
-### 1.6 `lib/messages/cli.sld` — `BUILT`
+### 1.6 `lib/messages/cli.sld` — `TESTED`
 - `parse-cli args` → 识别 `--config PATH`、`--config=PATH`、`-v/--verbose`、`-h/--help`、`-V/--version`、`--`；首个非选项为命令，其余为 `rest`。
 - `cli-command/config-path/verbose?/help?/version?/rest cli` → 访问器。
 - `cli-usage` → 帮助文本。
-- 用例（`tests/cli.scm` `TODO`）：各选项；`--` 终止；未知选项报错；命令与 rest 分离。
+- 用例（`tests/cli.scm`，TC-ROOT-011..013）：两种 `--config` 形式；`--` 后首参为命令、其余为 rest；-h/-V/空参数；未知选项与 `--config` 无参报错；`admin add-user ... --password` 进 rest。实测（2026-12-21）：`npl test --all` 24 passed / 0 failed，断言总数 276。
 
 ### 1.7 `lib/messages/app.sld` — `TESTED`
 - `run-app cli` → 配置校验后分发 `doctor`/`migrate`/`serve`/`worker`/`admin`。
