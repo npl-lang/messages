@@ -7,5 +7,7 @@
     ((storage migration-data) "lib/storage/migration-data.sld")
     ((storage migrations)     "lib/storage/migrations.sld")
     ((storage db)             "lib/storage/db.sld")
-    ((storage gen-migrations) "lib/storage/gen-migrations.sld"))
-  (tests "tests/dialect.scm" "tests/migrations.scm" "tests/gen-migrations.scm"))
+    ((storage gen-migrations) "lib/storage/gen-migrations.sld")
+    ((storage repository)     "lib/storage/repository.sld"))
+  (tests "tests/dialect.scm" "tests/migrations.scm" "tests/gen-migrations.scm"
+         "tests/repository.scm"))

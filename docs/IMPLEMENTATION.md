@@ -147,6 +147,12 @@
   - TC-STOR-001..003/013：迁移幂等、版本 5、5 行版本表、各表/索引存在、`migration-list` 版本/名称序列、`migration-data.sld` 与 SQL 源一致。
 - 实测（2026-12-21）：`npl test --all` → 19 passed / 0 failed，断言总数 177（本任务新增 10 条生成脚本断言）；`npl run scripts/gen-migrations.scm` 连续运行后 `migration-data.sld` 无 diff（幂等）。
 
+### 2.6b `lib/storage/repository.sld` — `TESTED`（T-STOR-002）
+- `repo-insert!`/`repo-update!`/`repo-one`/`repo-list`：统一占位符改写（调 `storage dialect`）、布尔 0/1、JSON 以 TEXT 存、UTC ms 主键 UUID v7；写入缺省自动补 `id`/`created_at`；`repo-list` 分页校验（page=999 空、page-size<0 报错 `invalid page size`）。
+- 用例（`pkgs/storage/tests/repository.scm` + `pkgs/storage/tests/dialect.scm`，TC-STOR-004..012/035/037..040）：方言名/占位符/upsert/布尔往返/now-ms/pragmas/打开关闭/未知驱动；仓储 CRUD、JSON 往返、1 MiB 载荷、1000 次写入无重复 id、分页边界。
+- 实测（2026-12-21）：`npl test --all` → 20 passed / 0 failed，断言总数 214（本任务新增 37 条：dialect 现有 7→扩到约束覆盖、repository 新增 16 条）。
+- 工具链事实：本 NPL 版本编译器对 `quasiquote` 中 `unquote` 变量后紧跟 `#f` 的字节对会报 `bad datum: _datum_false_tag_`（已实测最小复现）；测试中改用 `(list (cons ...) ...)` 规避。
+
 ### 2.7 待补文件
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
