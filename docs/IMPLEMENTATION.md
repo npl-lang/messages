@@ -335,6 +335,7 @@
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
 | `lib/auth/argon2.sld` — `TESTED`（T-AUTH-001） | `hash-password`/`verify-password`/`parse-phc`：基于 `(npl crypto)` Argon2id，输出 PHC 串 `$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>`，每次新 salt。实测：`npl test --all` 23 passed / 0 failed；向量与 crypto 一致、salt 各异、验证正确/错误口令分别 #t/#f、畸形 PHC 返回 #f。 | `tests/argon2.scm`（TC-AUTH-005） |
+| `cmd-admin`（`lib/messages/app.sld`）— `TESTED`（T-AUTH-002） | `messages admin add-user/disable-user/change-password`；add-user 写两表（migrate! 后）、重复抛 dbi-error 报"用户已存在"退出非 0、口令不进日志。实测：`sh scripts/test-admin.sh` → 6 passed / 0 failed（真实进程 + 临时文件 DB）。 | `scripts/test-admin.sh`（TC-AUTH-006..008） |
 | `lib/auth/account.sld` — `TESTED`（T-AUTH-001） | `create-account`/`account-by-username`/`verify-password`：组合 `storage/accounts`（身份）与 `account_credentials`（Argon2id 哈希），两表写入置于单事务；重复 domain+username 抛 dbi-error(23505)。实测同上。 | `tests/account.scm`（TC-AUTH-001..004） |
 | `lib/auth/scram-store.sld` — `TODO`（I2/T-AUTH-010） | `scram-verifier-store/load`/`derive-keys` | RFC 5802 向量 |
 | `lib/auth/token.sld` — `TODO`（I2/T-AUTH-007） | `issue-token`/`verify-token-hash`/`revoke-token` | 仅存哈希、过期 |

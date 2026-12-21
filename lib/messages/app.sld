@@ -14,6 +14,9 @@
           (messages context)
           (messages hooks)
           (storage db)
+          (storage accounts)
+          (npl dbi)
+          (auth account)
           (web router)
           (web middleware)
           (telemetry metrics)
@@ -132,6 +135,47 @@
             (http-serve (config-http-host cfg) (config-http-port cfg)
                         (make-handler cfg metrics health st))))))
 
+    ;; cmd-admin : 管理子命令 add-user / disable-user / change-password。
+    ;; rest = (子命令 用户名 参数...)，--password 的值从 rest 中解析。
+    (define (cmd-admin cfg rest)
+      (define (opt-value key xs)
+        (let loop ((ys xs))
+          (cond ((null? ys) #f)
+                ((string=? (car ys) key) (if (null? (cdr ys)) #f (cadr ys)))
+                (else (loop (cdr ys))))))
+      (if (null? rest)
+          (begin (say "admin: 缺少子命令") #f)
+          (let ((sub (car rest)) (args (cdr rest)))
+            (cond
+              ((string=? sub "add-user")
+               (if (or (null? args) (not (opt-value "--password" args)))
+                   (begin (say "admin add-user: 需要用户名与 --password") #f)
+                   (with-storage cfg
+                     (lambda (st)
+                       (migrate! st)
+                       (guard (e ((dbi-error? e)
+                                  (say (string-append "用户已存在: " (car args)))
+                                  #f))
+                         (create-account st (config-domain cfg) (car args)
+                                         (opt-value "--password" args))
+                         (say (string-append "已创建用户: " (car args)))
+                         #t)))))
+              ((string=? sub "disable-user")
+               (if (null? args)
+                   (begin (say "admin disable-user: 需要用户名") #f)
+                   (with-storage cfg
+                     (lambda (st)
+                       (migrate! st)
+                       (guard (e (else
+                                  (say (string-append "禁用失败: " (car args)))
+                                  #f))
+                         (account-disable! st (config-domain cfg) (car args))
+                         (say (string-append "已禁用: " (car args)))
+                         #t)))))
+              (else
+               (say (string-append "admin: 未知子命令 " sub))
+               #f)))))
+
     (define (cmd-not-ready cmd phase)
       (say (string-append "命令 " cmd " 将在 " phase " 阶段实现。"))
       #t)
@@ -146,7 +190,7 @@
           ((string=? (cli-command cli) "migrate") (cmd-migrate cfg))
           ((string=? (cli-command cli) "serve") (cmd-serve cfg))
           ((string=? (cli-command cli) "worker") (cmd-not-ready "worker" "P7"))
-          ((string=? (cli-command cli) "admin") (cmd-not-ready "admin" "P1/P7"))
+          ((string=? (cli-command cli) "admin") (cmd-admin cfg (cli-rest cli)))
           (else
            (say (string-append "未知命令: " (cli-command cli)))
            #f))))))

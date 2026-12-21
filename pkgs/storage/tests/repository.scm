@@ -43,7 +43,8 @@
 ;; repo-insert! 自动生成 UUID v7 id 与 UTC ms created_at；repo-one 取回。
 (with-repo-db
   (lambda (st)
-    (let ((id (repo-insert! st "items" '((payload . "hello") (flag . #t)))))
+    (let ((before (now-ms))
+          (id (repo-insert! st "items" '((payload . "hello") (flag . #t)))))
       (test-equal "TC-STOR-038 id is uuid v7 string" #t (string? id))
       (let ((row (repo-one st "items" (list (cons 'id id)))))
         (test-equal "payload roundtrip" "hello" (row-ref-for-test row "payload"))
@@ -54,7 +55,7 @@
         (let ((ts (row-ref-for-test row "created_at")))
           (test-assert "TC-STOR-038 created_at integer" (integer? ts))
           (test-assert "TC-STOR-038 created_at near now"
-                       (and (>= ts (now-ms)) (< ts (+ (now-ms) 1000)))))))))
+                       (and (>= ts before) (< ts (+ (now-ms) 1000)))))))))
 
 ;; repo-update! 改布尔为 #f（落库 0），repo-one 验证。
 (with-repo-db
