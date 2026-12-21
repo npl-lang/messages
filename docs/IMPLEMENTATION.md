@@ -235,7 +235,7 @@
 
 ## 9. `pkgs/xmpp/` — 全部细节（内联）
 
-### 9.1 `lib/xmpp/xmlstream.sld` — `TODO`
+### 9.1 `lib/xmpp/xmlstream.sld` — `TESTED`（T-XMPP-001）
 - `make-stream-parser limits` → parser；limits：`max-stanza-bytes=65536`、`max-depth=32`、`max-attrs=64`。
 - `feed! parser bv` → 增量解析，返回新 stanza 列表。
 - `next-stanza parser` → SXML 结构。

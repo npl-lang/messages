@@ -1,1 +1,7 @@
-(package (schema-version 3) (name xmpp) (version "0.1.0"))
+(package
+  (schema-version 3)
+  (name xmpp)
+  (version "0.1.0")
+  (libraries
+    ((xmpp xmlstream) "lib/xmpp/xmlstream.sld"))
+  (tests "tests/xmlstream.scm"))
