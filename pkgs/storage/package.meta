@@ -8,6 +8,7 @@
     ((storage migrations)     "lib/storage/migrations.sld")
     ((storage db)             "lib/storage/db.sld")
     ((storage gen-migrations) "lib/storage/gen-migrations.sld")
-    ((storage repository)     "lib/storage/repository.sld"))
+    ((storage repository)     "lib/storage/repository.sld")
+    ((storage accounts)       "lib/storage/accounts.sld"))
   (tests "tests/dialect.scm" "tests/migrations.scm" "tests/gen-migrations.scm"
-         "tests/repository.scm"))
+         "tests/repository.scm" "tests/accounts.scm"))

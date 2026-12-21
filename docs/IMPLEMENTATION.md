@@ -153,6 +153,11 @@
 - 实测（2026-12-21）：`npl test --all` → 20 passed / 0 failed，断言总数 214（本任务新增 37 条：dialect 现有 7→扩到约束覆盖、repository 新增 16 条）。
 - 工具链事实：本 NPL 版本编译器对 `quasiquote` 中 `unquote` 变量后紧跟 `#f` 的字节对会报 `bad datum: _datum_false_tag_`（已实测最小复现）；测试中改用 `(list (cons ...) ...)` 规避。
 
+### 2.6c `lib/storage/accounts.sld` — `TESTED`（T-STOR-003）
+- `account-create!`/`account-by-username`/`account-disable!`：复用通用仓储助手，domain+username 唯一；缺省 `kind="human"`、`status="active"`；重复插入抛 `dbi-error`（SQLSTATE `23505`、constraint 非空）。
+- 用例（`pkgs/storage/tests/accounts.scm`，TC-STOR-030..031）：新建返回 UUID v7 文本、查询命中 1 行且 kind/status/created_at 正确、禁用改状态；重复插入抛 dbi-error 且行数仍 1；额外验证不同 domain 同名账号允许。
+- 实测（2026-12-21）：`npl test --all` → 21 passed / 0 failed，断言总数 226（本任务新增 12 条）。
+
 ### 2.7 待补文件
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
