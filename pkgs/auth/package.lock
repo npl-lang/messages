@@ -1,0 +1,1 @@
+(npl-lock (format 1) (git) (packages ("9ffe387750d84d304340ff02d33f13b093d2bae27ae6b4c8544f82918134e6ed" ()) ("ff6a0d50b25835bcf77474201295ed2c707289b2b484704db03ab66e038ab997" ((path "../storage")))))

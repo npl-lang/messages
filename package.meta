@@ -20,4 +20,5 @@
     (path "pkgs/dns")
     (path "pkgs/web")
     (path "pkgs/dbi-postgresql")
-    (path "pkgs/connection")))
+    (path "pkgs/connection")
+    (path "pkgs/auth")))

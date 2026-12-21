@@ -1,0 +1,9 @@
+(package
+  (schema-version 3)
+  (name auth)
+  (version "0.1.0")
+  (libraries
+    ((auth argon2)  "lib/auth/argon2.sld")
+    ((auth account) "lib/auth/account.sld"))
+  (tests "tests/argon2.scm" "tests/account.scm")
+  (dependencies (path "../storage")))

@@ -331,17 +331,19 @@
 
 ---
 
-## 11. `pkgs/auth/` — `TODO`
+## 11. `pkgs/auth/` — `wip`
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
-| `lib/auth/account.sld` | `create-account`/`disable-account`/`change-password`/`account-by-username` | 重复、禁用、改密 |
-| `lib/auth/scram-store.sld` | `scram-verifier-store/load`/`derive-keys` | RFC 5802 向量 |
-| `lib/auth/argon2.sld` | `hash-password`/`verify-password` | Argon2id 向量 |
-| `lib/auth/token.sld` | `issue-token`/`verify-token-hash`/`revoke-token` | 仅存哈希、过期 |
-| `lib/auth/oauth.sld` | `authorize`/`token-exchange`/`pkce-verify` | PKCE 向量 |
-| `lib/auth/roles.sld` | `grant-role`/`has-role?` | 权限拒绝 |
-| `lib/auth/inband.sld` | `register-form`/`handle-register` | 默认关闭 |
-| `tests/account.scm` / `tests/scram.scm` | — | 生命周期、向量 |
+| `lib/auth/argon2.sld` — `TESTED`（T-AUTH-001） | `hash-password`/`verify-password`/`parse-phc`：基于 `(npl crypto)` Argon2id，输出 PHC 串 `$argon2id$v=19$m=65536,t=3,p=1$<salt>$<hash>`，每次新 salt。实测：`npl test --all` 23 passed / 0 failed；向量与 crypto 一致、salt 各异、验证正确/错误口令分别 #t/#f、畸形 PHC 返回 #f。 | `tests/argon2.scm`（TC-AUTH-005） |
+| `lib/auth/account.sld` — `TESTED`（T-AUTH-001） | `create-account`/`account-by-username`/`verify-password`：组合 `storage/accounts`（身份）与 `account_credentials`（Argon2id 哈希），两表写入置于单事务；重复 domain+username 抛 dbi-error(23505)。实测同上。 | `tests/account.scm`（TC-AUTH-001..004） |
+| `lib/auth/scram-store.sld` — `TODO`（I2/T-AUTH-010） | `scram-verifier-store/load`/`derive-keys` | RFC 5802 向量 |
+| `lib/auth/token.sld` — `TODO`（I2/T-AUTH-007） | `issue-token`/`verify-token-hash`/`revoke-token` | 仅存哈希、过期 |
+| `lib/auth/oauth.sld` — `TODO`（I9/T-AUTH-009） | `authorize`/`token-exchange`/`pkce-verify` | PKCE 向量 |
+| `lib/auth/roles.sld` — `TODO`（I2/T-AUTH-005） | `grant-role`/`has-role?` | 权限拒绝 |
+| `lib/auth/inband.sld` — `TODO`（I2/T-AUTH-006） | `register-form`/`handle-register` | 默认关闭 |
+| `tests/scram.scm` — `TODO` | — | RFC 5802 向量 |
+
+> 工具链事实：`nplc` 对 `quasiquote` 中 `unquote` 后紧跟 `#f` 的写法报 `bad datum: _datum_false_tag_`（已最小复现）；测试改用 `(list (cons ...) ...)` 规避。另 `parse-phc` 返回 list（非多值），避免单次/多值混用触发 `value context: expected 1 value: 5`。
 
 ---
 
