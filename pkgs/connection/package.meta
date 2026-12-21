@@ -3,5 +3,6 @@
   (name connection)
   (version "0.1.0")
   (libraries
-    ((connection transport) "lib/connection/transport.sld"))
-  (tests "tests/transport.scm"))
+    ((connection transport) "lib/connection/transport.sld")
+    ((connection wakeup)   "lib/connection/wakeup.sld"))
+  (tests "tests/transport.scm" "tests/wakeup.scm"))
