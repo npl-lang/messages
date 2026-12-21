@@ -383,7 +383,8 @@
 - `lib/connection/transport.sld` — `TESTED`（T-CONN-001）：`transport-read!/write!/close!` 统一接口 + 明文 TCP 实现（`make-tcp-transport`/`tcp-transport-connect`/`tcp-transport-listen`/`tcp-transport-accept`/`tcp-transport-close-listener!`）；底层 socket 异常统一映射为 EOF 或 `transport-closed` 错误；预留 TLS/WS 替换点（ADR-0003）。
   - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`；全量 `npl test --all` → 18 passed，无 `FAIL` 输出。
 - `lib/connection/wakeup.sld` — `TESTED`（T-CONN-014）：`make-wakeup`/`wakeup-attach!`/`wakeup-signal!`/`wakeup-close!`/`wakeup-wait!`，基于 poll-set+waker，单所有者约束（非所有者抛 single-owner）。实测：`npl test --all` 31 passed / 0 failed。
-- `lib/connection/c2s.sld` — `TODO`（T-CONN-002）：`start-listener`、`accept-loop`、`handle-stream`、`do-starttls`、`do-sasl`、`do-bind`、`io-pump`（poll-set+waker+异步 TLS）、`enqueue-outbound`（有界队列/背压）、`close-session`。
+- `lib/connection/state.sld` — `TESTED`（T-CONN-003）：`await-header→await-auth→await-bind→bound` 状态机，非认证阶段 stanza 拒绝，bound 后未知 stanza 回错误但不断链。实测：`npl test --all` 32 passed / 0 failed。
+- `lib/connection/c2s.sld` — `BUILT`（T-CONN-002）：`start-listener`/`accept-loop`/`handle-connection`/`io-pump`（poll-set-wait! 等待 socket 可读 ∨ 出站非空），每连接一个所有者虚拟线程。完整 E2E 断言（TC-CONN-004..012）待 serve 组装（T-ROOT-002）后由演示脚本验证。
 - 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
 
 ## 15. `pkgs/s2s/` — `TODO`

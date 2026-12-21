@@ -4,5 +4,7 @@
   (version "0.1.0")
   (libraries
     ((connection transport) "lib/connection/transport.sld")
-    ((connection wakeup)   "lib/connection/wakeup.sld"))
-  (tests "tests/transport.scm" "tests/wakeup.scm"))
+    ((connection wakeup)   "lib/connection/wakeup.sld")
+    ((connection state)    "lib/connection/state.sld"))
+  (tests "tests/transport.scm" "tests/wakeup.scm" "tests/state.scm")
+  (dependencies (path "../xmpp")))

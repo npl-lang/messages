@@ -11,6 +11,7 @@
         (service-unavailable . cancel)
         (item-not-found . cancel)
         (recipient-unavailable . wait)
+        (feature-not-implemented . cancel)
         (undefined-condition . cancel)))
 
     (define (condition-type c)
