@@ -374,9 +374,10 @@
 
 ---
 
-## 13. `pkgs/session/` — `TODO`
-- `lib/session/registry.sld`：`make-registry`、`register-session`、`unregister-session`、`sessions-for-bare`、`route-to-resource`、`set-presence-priority`、`sm-state-get/put`。
-- 用例 `tests/registry.scm`：并发注册、资源冲突、优先级路由、离线回退。
+## 13. `pkgs/session/` — `wip`
+- `lib/session/registry.sld` — `TESTED`（T-SESS-001）：`make-registry`/`register-session`/`unregister-session`/`sessions-for-bare`/`route-to-resource`，mutex 保护并发注册（100 虚拟线程无丢失）。
+- `lib/session/outbound.sld` — `TESTED`（T-SESS-002）：有界出站队列，reject/drop-oldest 背压，FIFO。
+- 用例（`pkgs/session/tests/registry.scm`，TC-SESS-001..010）：注册/路由/注销/并发、队列满/FIFO/drop-oldest/空队列。实测：`npl test --all` 30 passed / 0 failed。
 
 ## 14. `pkgs/connection/` — `wip`
 - `lib/connection/transport.sld` — `TESTED`（T-CONN-001）：`transport-read!/write!/close!` 统一接口 + 明文 TCP 实现（`make-tcp-transport`/`tcp-transport-connect`/`tcp-transport-listen`/`tcp-transport-accept`/`tcp-transport-close-listener!`）；底层 socket 异常统一映射为 EOF 或 `transport-closed` 错误；预留 TLS/WS 替换点（ADR-0003）。

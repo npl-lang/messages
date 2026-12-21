@@ -1,0 +1,8 @@
+(package
+  (schema-version 3)
+  (name session)
+  (version "0.1.0")
+  (libraries
+    ((session registry)  "lib/session/registry.sld")
+    ((session outbound)  "lib/session/outbound.sld"))
+  (tests "tests/registry.scm"))
