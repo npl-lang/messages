@@ -286,7 +286,7 @@
 ### 9.8 `lib/xmpp/stream-features.sld` — `TESTED`（T-XMPP-006）
 - `features-for ctx phase`：pre-tls=mechanisms(PLAIN)、post-sasl=bind、post-bind=空；未知 phase 抛 error。实测：`npl test --all` 29 passed。
 ### 9.4b `lib/xmpp/sasl.sld` — `TESTED`（T-XMPP-007）
-- `advertise-sasl`/`sasl-select`/`sasl-step`/`plain-allowed?`：PLAIN base64( user pass) 编解码，verify 回调，成功/失败 SXML，回环明文判定。实测同上。
+- `advertise-sasl`/`sasl-select`/`sasl-step`/`plain-allowed?`：PLAIN base64(\0user\0pass) 编解码，verify 回调，成功/失败 SXML，回环明文判定。实测同上。
 ### 9.5c `lib/xmpp/bind.sld` — `TESTED`（T-XMPP-008）
 - `bind-request`/`bind-result`/`bind-error`/`choose-resource`：UUID v7 资源、reject/override、空 resource bad-request。实测同上。
 - `features-for ctx phase` → 按 `pre-tls`/`post-tls`/`post-sasl`/`post-bind` 返回 features（STARTTLS、SASL、bind、SM、disco）。
@@ -384,7 +384,7 @@
   - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`；全量 `npl test --all` → 18 passed，无 `FAIL` 输出。
 - `lib/connection/wakeup.sld` — `TESTED`（T-CONN-014）：`make-wakeup`/`wakeup-attach!`/`wakeup-signal!`/`wakeup-close!`/`wakeup-wait!`，基于 poll-set+waker，单所有者约束（非所有者抛 single-owner）。实测：`npl test --all` 31 passed / 0 failed。
 - `lib/connection/state.sld` — `TESTED`（T-CONN-003）：`await-header→await-auth→await-bind→bound` 状态机，非认证阶段 stanza 拒绝，bound 后未知 stanza 回错误但不断链。实测：`npl test --all` 32 passed / 0 failed。
-- `lib/connection/c2s.sld` — `TESTED`（T-CONN-002）：`start-listener`/`handle-connection`，每连接一个所有者虚拟线程，完整流（流头→SASL PLAIN→bind→消息路由）；空闲接收方通过出站队列轮询收到消息。实测：`sh scripts/two-user-demo.sh` → passed（真实进程 + 两客户端互发消息）。
+- `lib/connection/c2s.sld` — `TESTED`（T-CONN-002）：`start-listener`/`handle-connection`，每连接一个所有者虚拟线程，完整流（流头→SASL PLAIN→bind→消息路由）；`make-c2s-context` 接收组装层传入的 `verify` 回调（接 `auth/account` 的 `verify-password`，不直接依赖 auth/storage）；空闲接收方通过出站队列轮询收到消息。实测：`sh scripts/two-user-demo.sh` → passed（真实进程 + 两客户端**双向**互发消息，逐条打印收发字节；含错误口令拒绝）。
 - 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
 
 ## 15. `pkgs/s2s/` — `TODO`

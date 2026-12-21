@@ -2,7 +2,7 @@
   ;; c2s 监听器与 I/O 泵（T-CONN-002）：每连接一个所有者虚拟线程，
   ;; 走完整 XMPP 流：流头→SASL PLAIN→新流头→bind→bound→消息路由。
   (export start-listener stop-listener current-listener
-          make-c2s-context c2s-context-registry
+          make-c2s-context c2s-context-registry c2s-context-verify
           listener-connections active-connections)
   (import (scheme base)
           (scheme write)
@@ -24,12 +24,15 @@
           (messaging router))
   (begin
     (define-record-type <c2s-context>
-      (%make-c2s-context registry domain) c2s-context?
+      (%make-c2s-context registry domain verify) c2s-context?
       (registry c2s-context-registry)
-      (domain c2s-context-domain))
+      (domain c2s-context-domain)
+      (verify c2s-context-verify))
 
-    (define (make-c2s-context domain)
-      (%make-c2s-context (make-registry) domain))
+    ;; verify-proc : username password -> #t/#f，由组装层传入（T-AUTH-001 的
+    ;; verify-password），避免 connection 直接依赖 auth/storage。
+    (define (make-c2s-context domain verify)
+      (%make-c2s-context (make-registry) domain verify))
 
     (define active-connections 0)
     (define (listener-connections) active-connections)
@@ -129,7 +132,7 @@
                                     (ok (call-with-values
                                           (lambda ()
                                             (sasl-step "PLAIN" data
-                                                       (lambda (u p) #t)))
+                                                       (c2s-context-verify ctx)))
                                           (lambda (r _resp) r))))
                                (if ok
                                    (begin

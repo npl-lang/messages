@@ -132,7 +132,10 @@
             (metric-register! metrics 'http_requests_total 'counter "HTTP requests")
             (health-set! health 'db (db-health st) "")
             ;; 启动 c2s 监听器（XMPP 客户端）
-            (let ((ctx (make-c2s-context (config-domain cfg))))
+            (let ((ctx (make-c2s-context
+                         (config-domain cfg)
+                         (lambda (user password)
+                           (verify-password st (config-domain cfg) user password)))))
               (start-listener ctx (config-xmpp-host cfg) (config-xmpp-port cfg)))
             (say (string-append "listening on " (config-http-host cfg) ":"
                                 (number->string (config-http-port cfg))))
