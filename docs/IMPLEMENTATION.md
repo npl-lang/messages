@@ -451,3 +451,11 @@
 - 结构回归：`tests/ci.scm`（`npl test` 内断言 `scripts/check.sh` 含三条命令与 `NPL_FLAGS`）。
 
 > 工具链事实：`npl test` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。**门禁补强（T-CI-001 review 修复）**：`scripts/check.sh` 同样捕获并扫描 `npl test` 输出，出现 `FAIL` 即整体退出非零；该事实已写入 `docs/AGENT-RULES.md` §3 第 3 条与 §8 第 5 条，PR 门禁口径同步更新。
+
+### 25.2 `scripts/doc-consistency.sh` — `TESTED`
+- 作用：I1 起每次提交的文档一致性门禁，九项断言见 `docs/AGENT-RULES.md` §3 与 `docs/TRACEABILITY.md` §5：①任务↔用例双向绑定；②ID 唯一/无悬空/至少一引用；③迭代序；④依赖无环/无自依赖/无前向；⑤两个 README 计数；⑥§4 账本完整；⑦协议矩阵一致；⑧迁移源/生成物/登记一致；⑨版本 pin 一致。
+- 用例（`scripts/test-doc-consistency.sh`，TC-DOC-006）：基线退出 0；逐项注入 9 类破坏（删用例引用、悬空 TC、用例迭代早于任务、依赖环、用例列不一致、README 计数、账本缺任务、协议矩阵缺行、版本 pin 错值），9 次均非 0 退出且错误信息含文件与条目。
+- 实测（2026-12-21）：`sh scripts/doc-consistency.sh` → `PASS 9 checks, tasks=470, cases=1350`（退出 0）；`sh scripts/test-doc-consistency.sh` → `PASS=10 FAIL=0`，末行 `doc-consistency tests passed`。
+- 已纳入 `scripts/check.sh`：在 `npl test` 输出扫描之后执行，失败即整体退出非零。
+
+> 口径说明：`docs/AGENT-RULES.md` §6 第 7 条与 `TRACEABILITY.md` §5 称任务「用例」列与 §4 账本「由脚本生成」，但 `T-DOC-006` 任务行只要求校验九项；本脚本实现为**校验器**（不自动改写文档），避免与「不改任务/用例 ID」纪律冲突。该口径差异需在后续迭代统一。

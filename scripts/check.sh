@@ -28,4 +28,7 @@ if grep -qiE '^FAIL|assertions? failed|fail-count[^0]' "$OUT"; then
   exit 1
 fi
 
+# T-DOC-006 文档一致性（九项断言，I1 起每次提交必跑）
+sh scripts/doc-consistency.sh
+
 echo "check passed"
