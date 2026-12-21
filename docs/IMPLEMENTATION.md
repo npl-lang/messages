@@ -31,7 +31,7 @@
 - `config->alist cfg` → 内部 alist（10 项）。
 - `config-valid? cfg` → 域名非空、driver∈{sqlite3,postgresql}、端口 1..65535，且 `allow-plaintext` 仅在 `xmpp-host` 为回环（localhost/::1/127.0.0.0/8）时为真（I1 偏离，EXECUTION-PLAN §5.7）。
 - 环境变量：`MESSAGES_DOMAIN`、`MESSAGES_DATA_DIR`、`MESSAGES_DB_DRIVER`、`MESSAGES_DB_DSN`、`MESSAGES_LOG_LEVEL`、`MESSAGES_XMPP_PORT`、`MESSAGES_XMPP_HOST`、`MESSAGES_ALLOW_PLAINTEXT`（`1`/`true`/`#t`/`yes`→#t）、`MESSAGES_HTTP_HOST`、`MESSAGES_HTTP_PORT`。
-- 用例（`tests/config.scm`，TC-ROOT-001..006）：10 字段默认值与 10 项 alist；嵌套 db/xmpp 解析与缺省回退；嵌套/扁平 http 输入；5 项环境变量覆盖 + 新增 2 项；4 类非法值精确 `#f` + 端口边界与明文回环校验；三种 `load-config` 路径。实测（2026-12-21）：`npl test` → 4 passed / 0 failed，输出无 `FAIL`。
+- 用例（`tests/config.scm`，TC-ROOT-001..006）：10 字段默认值与 10 项 alist；嵌套 db/xmpp 解析与缺省回退；嵌套/扁平 http 输入；5 项环境变量覆盖 + 新增 2 项；4 类非法值精确 `#f` + 端口边界与明文回环校验；三种 `load-config` 路径。实测（2026-12-21）：`npl test --all` → 18 passed（子包全量） / 0 failed，输出无 `FAIL`。
 
 ### 1.2 `lib/messages/context.sld` — `TESTED`
 - `make-context config hooks` → 组装 ctx（now 过程、logger、storage/jobs 占位）。
@@ -347,7 +347,7 @@
 
 ## 14. `pkgs/connection/` — `wip`
 - `lib/connection/transport.sld` — `TESTED`（T-CONN-001）：`transport-read!/write!/close!` 统一接口 + 明文 TCP 实现（`make-tcp-transport`/`tcp-transport-connect`/`tcp-transport-listen`/`tcp-transport-accept`/`tcp-transport-close-listener!`）；底层 socket 异常统一映射为 EOF 或 `transport-closed` 错误；预留 TLS/WS 替换点（ADR-0003）。
-  - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`，无 `FAIL` 输出。
+  - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`；全量 `npl test --all` → 18 passed，无 `FAIL` 输出。
 - `lib/connection/c2s.sld` — `TODO`（T-CONN-002）：`start-listener`、`accept-loop`、`handle-stream`、`do-starttls`、`do-sasl`、`do-bind`、`io-pump`（poll-set+waker+异步 TLS）、`enqueue-outbound`（有界队列/背压）、`close-session`。
 - 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
 
@@ -432,7 +432,7 @@
 ## 24. 完成判定
 
 1. 每个条目有对应 `tests/*.scm` 或脚本，列出期望值。
-2. `npl test` 全绿。
+2. `npl test --all` 全绿（含全部子包）。
 3. 服务类功能实际启动进程并发真实请求。
 4. 数据库功能在 SQLite 与 PostgreSQL 双后端跑同一套用例。
 5. 改 `package.meta` 后 `npl pkg resolve` 与 `npl pkg check` 通过。
@@ -443,21 +443,21 @@
 ## 25. 门禁与测试脚本（T-CI-001）
 
 ### 25.1 `scripts/check.sh` — `TESTED`
-- 作用：`npl pkg check` → `npl build --lib` → `npl test` 顺序执行，任一步失败即退出非零（`set -eu`）；支持 `NPL_FLAGS="--locked"` 以锁定模式运行。
+- 作用：`npl pkg check` → `npl build --lib` → `npl test --all` 顺序执行，任一步失败即退出非零（`set -eu`）；支持 `NPL_FLAGS="--locked"` 以锁定模式运行。
 - 用例（`scripts/test-check.sh`，TC-CI-001..003 / TC-CI-014）：
   - TC-CI-001：`npl pkg check` 退出 0，输出不含 `lock out of date`；
   - TC-CI-002：`npl build --lib` 退出 0，无 `compile failed` / `error:`；
-  - TC-CI-003：`npl test` 退出 0、输出无 `FAIL`，各 `package.meta` 的 `(tests ...)` 声明文件均存在；
+  - TC-CI-003：`npl test --all` 退出 0、输出无 `FAIL`，各 `package.meta` 的 `(tests ...)` 声明文件均存在；
   - TC-CI-014：`sh scripts/check.sh` 与 `NPL_FLAGS=--locked sh scripts/check.sh` 均退出 0 且输出 `check passed`。
 - 实测（2026-12-18）：`sh scripts/test-check.sh` → `PASS=10 FAIL=0`，末行 `ci-check passed`；`sh scripts/check.sh` → `check passed`（退出 0）。
 - 结构回归：`tests/ci.scm`（`npl test` 内断言 `scripts/check.sh` 含三条命令与 `NPL_FLAGS`）。
 
-> 工具链事实：`npl test` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。**门禁补强（T-CI-001 review 修复）**：`scripts/check.sh` 同样捕获并扫描 `npl test` 输出，出现 `FAIL` 即整体退出非零；该事实已写入 `docs/AGENT-RULES.md` §3 第 3 条与 §8 第 5 条，PR 门禁口径同步更新。
+> 工具链事实：`npl test --all` 在断言失败时仍返回退出码 0（仅打印 `FAIL ...`），故 TC-CI-003 的「0 失败断言」由 `scripts/test-check.sh` 扫描输出断言，不依赖退出码。**门禁补强（T-CI-001 review 修复）**：`scripts/check.sh` 同样捕获并扫描 `npl test --all` 输出，出现 `FAIL` 即整体退出非零；该事实已写入 `docs/AGENT-RULES.md` §3 第 3 条与 §8 第 5 条，PR 门禁口径同步更新。
 
 ### 25.2 `scripts/doc-consistency.sh` — `TESTED`
 - 作用：I1 起每次提交的文档一致性门禁，九项断言见 `docs/AGENT-RULES.md` §3 与 `docs/TRACEABILITY.md` §5：①任务↔用例双向绑定；②ID 唯一/无悬空/至少一引用；③迭代序；④依赖无环/无自依赖/无前向；⑤两个 README 计数；⑥§4 账本完整；⑦协议矩阵一致；⑧迁移源/生成物/登记一致；⑨版本 pin 一致。
 - 用例（`scripts/test-doc-consistency.sh`，TC-DOC-006）：基线退出 0；逐项注入 9 类破坏（删用例引用、悬空 TC、用例迭代早于任务、依赖环、用例列不一致、README 计数、账本缺任务、协议矩阵缺行、版本 pin 错值），9 次均非 0 退出且错误信息含文件与条目。
 - 实测（2026-12-21）：`sh scripts/doc-consistency.sh` → `PASS 9 checks, tasks=470, cases=1350`（退出 0）；`sh scripts/test-doc-consistency.sh` → `PASS=10 FAIL=0`，末行 `doc-consistency tests passed`。
-- 已纳入 `scripts/check.sh`：在 `npl test` 输出扫描之后执行，失败即整体退出非零。
+- 已纳入 `scripts/check.sh`：在 `npl test --all` 输出扫描之后执行，失败即整体退出非零。
 
 > 口径说明：`docs/AGENT-RULES.md` §6 第 7 条与 `TRACEABILITY.md` §5 称任务「用例」列与 §4 账本「由脚本生成」，但 `T-DOC-006` 任务行只要求校验九项；本脚本实现为**校验器**（不自动改写文档），避免与「不改任务/用例 ID」纪律冲突。该口径差异需在后续迭代统一。

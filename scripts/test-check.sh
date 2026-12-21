@@ -45,8 +45,8 @@ else
   ok "TC-CI-002 zero compile errors"
 fi
 
-# --- TC-CI-003: npl test 退出 0，0 失败断言，声明的测试文件存在 ---
-run "TC-CI-003" npl test
+# --- TC-CI-003: npl test --all 退出 0，0 失败断言，声明的测试文件存在 ---
+run "TC-CI-003" npl test --all
 rc=$?
 if [ "$rc" -eq 0 ]; then ok "TC-CI-003 test exit=0"; else bad "TC-CI-003 test exit=$rc" "$(tail -5 "$OUT")"; fi
 if grep -qiE "^FAIL|fail-count[^0]|assertions? failed" "$OUT"; then

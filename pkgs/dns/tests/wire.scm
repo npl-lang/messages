@@ -1,4 +1,5 @@
 (import (scheme base)
+        (scheme cxr)
         (npl test)
         (npl binary)
         (dns wire))

@@ -171,7 +171,7 @@
 
 | 层 | 项 | 检查命令 | 通过标准 |
 | --- | --- | --- | --- |
-| PR | 静态门禁 | `sh scripts/check.sh` | `npl pkg check` / `npl build --lib` / `npl test`（全部 `TC-U`/`TC-I`）退出 0 |
+| PR | 静态门禁 | `sh scripts/check.sh` | `npl pkg check` / `npl build --lib` / `npl test --all`（全部 `TC-U`/`TC-I`，含子包）退出 0 |
 | PR | 文档一致性 | `sh scripts/doc-consistency.sh` | §5 的 11 项断言全绿 |
 | PR | 早期 E2E 回归 | `sh scripts/two-user-demo.sh && sh scripts/tls-offline-demo.sh && sh scripts/im-demo.sh` | 三个脚本退出 0（I1–I3 的 `TC-E`） |
 | nightly | 晚期 E2E + 全部演示脚本 | `sh scripts/run-all-demos.sh`（I4–I10 演示脚本 + `TC-X-*` 容器互通） | 全部退出 0；容器作业健康 |

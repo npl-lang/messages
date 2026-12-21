@@ -1,0 +1,1 @@
+(npl-lock (format 1) (git) (packages ("92ad59919bc64619b8a851d55f948bbdf26e78d56fc21dca4aae1aaeec3ef525" ()) ("143b404ec2c2953f180268c197de8260ffb11f2aa9faf2ff56aa0a46c22594c6" ((path "../dns")))))

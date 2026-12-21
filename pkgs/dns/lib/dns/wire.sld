@@ -66,7 +66,7 @@
              (let* ((ptr (+ (* (- len #xC0) 256)
                             (bytevector-u8-ref bv (+ i 1))))
                     (next (+ i 2)))
-               (let-values ((target _) (parse-name bv ptr))
+               (let-values (((target _) (parse-name bv ptr)))
                  (values target (or end next)))))
             (else
              (loop (+ i 1 len)
