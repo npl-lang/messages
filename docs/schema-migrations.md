@@ -17,7 +17,7 @@
 运行顺序：
 
 ```sh
-npli scripts/gen-migrations.scm        # SQL -> migration-data.sld
+npl run scripts/gen-migrations.scm        # SQL -> migration-data.sld
 npl build --lib                        # 重新编译
 npl test                               # 验证迁移可重复执行
 ```
@@ -37,7 +37,7 @@ npl test                               # 验证迁移可重复执行
 ## 3. 新增迁移的流程
 
 1. 在 `pkgs/storage/migrations/` 新建 `0005_<name>.sql`，版本号连续递增；SQL 必须同时兼容 SQLite 与 PostgreSQL（可移植子集见 `docs/PLAN.md` §6.3）。
-2. 运行 `npli scripts/gen-migrations.scm` 重新生成 `migration-data.sld`。
+2. 运行 `npl run scripts/gen-migrations.scm` 重新生成 `migration-data.sld`。
 3. 在上表追加一行，更新“当前最新版本”。
 4. 在 `pkgs/storage/tests/migrations.scm` 增加断言（新表存在、版本递增、重复迁移幂等）。
 5. 运行 `npl pkg resolve`（若改清单）、`npl build --lib`、`npl test`、`npl run messages doctor`。

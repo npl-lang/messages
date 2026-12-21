@@ -1,73 +1,7 @@
 ;; 由 pkgs/storage/migrations/*.sql 生成内嵌迁移数据。
-;; 用法：npli scripts/gen-migrations.scm（从仓库根目录运行）
-(import (scheme base)
-        (scheme cxr)
-        (scheme file)
-        (scheme write)
-        (npl fs))
-
-(define migrations-dir "pkgs/storage/migrations")
-(define output-path "pkgs/storage/lib/storage/migration-data.sld")
-
-(define (ends-with? s suffix)
-  (let ((n (string-length s))
-        (m (string-length suffix)))
-    (and (>= n m)
-         (string=? (substring s (- n m) n) suffix))))
-
-(define (sql-files)
-  (let loop ((xs (fs-list-directory migrations-dir)) (acc '()))
-    (cond ((null? xs) acc)
-          ((ends-with? (car xs) ".sql") (loop (cdr xs) (cons (car xs) acc)))
-          (else (loop (cdr xs) acc)))))
-
-(define (entry-from-file f)
-  (let* ((base (path-basename f))
-         (stem-len (- (string-length base) 4))
-         (stem (substring base 0 stem-len))
-         (version (string->number (substring stem 0 4)))
-         (name (substring stem 5 stem-len))
-         (path (path-join migrations-dir base)))
-    (if version
-        (list version name (read-file-string path))
-        (error "gen-migrations: invalid migration filename" base))))
-
-(define (version<? a b) (< (car a) (car b)))
-
-(define (insert-sorted x xs)
-  (cond ((null? xs) (list x))
-        ((version<? x (car xs)) (cons x xs))
-        (else (cons (car xs) (insert-sorted x (cdr xs))))))
-
-(define (sort-entries xs)
-  (let loop ((xs xs) (acc '()))
-    (if (null? xs) acc (loop (cdr xs) (insert-sorted (car xs) acc)))))
-
-(define (generate!)
-  (let ((entries (sort-entries (map entry-from-file (sql-files)))))
-    (call-with-output-file output-path
-      (lambda (out)
-        (display ";; 由 scripts/gen-migrations.scm 从 SQL 源文件生成，请勿手改。\n" out)
-        (display "(define-library (storage migration-data)\n" out)
-        (display "  (export migration-records)\n" out)
-        (display "  (import (scheme base))\n" out)
-        (display "  (begin\n" out)
-        (display "    (define migration-records\n" out)
-        (display "      (list\n" out)
-        (for-each
-          (lambda (e)
-            (display "        (list " out)
-            (write (car e) out)
-            (display " " out)
-            (write (cadr e) out)
-            (display "\n             " out)
-            (write (caddr e) out)
-            (display ")\n" out))
-          entries)
-        (display "      ))))\n" out)))
-    (display (string-append "generated " output-path
-                            " with " (number->string (length entries))
-                            " migrations\n"))
-    #t))
+;; 用法：npl run scripts/gen-migrations.scm（从仓库根目录运行；
+;;       辅助函数提取到 (storage gen-migrations) 库，npli 不走 package.meta 解析）
+;; 实现已提取到 (storage gen-migrations) 库，脚本仅作为入口。
+(import (storage gen-migrations))
 
 (generate!)

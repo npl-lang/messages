@@ -138,9 +138,14 @@
 - `0004_audit_log.sql`：audit_log。
 - 用例：见 §2.4；登记表 `docs/schema-migrations.md`。
 
-### 2.6 `scripts/gen-migrations.scm` — `BUILT`
-- `ends-with? s suffix`、`sql-files`、`entry-from-file f`、`version<?`、`insert-sorted`、`sort-entries`、`generate!`。
-- 用例：生成物与 SQL 源一致（`TODO`）。
+### 2.6 `scripts/gen-migrations.scm` / `(storage gen-migrations)` — `TESTED`
+- 库 `lib/storage/gen-migrations.sld`：`migrations-dir`、`output-path`、`ends-with? s suffix`、`sql-files`、`entry-from-file f`、`version<?`、`insert-sorted`、`sort-entries`、`generate!`。
+- 脚本 `scripts/gen-migrations.scm` 为薄入口（import 库后 `generate!`）；命令 `npl run scripts/gen-migrations.scm`（`npli` 不读 package.meta，无法解析项目库，故文档命令统一为 `npl run`）。
+- 用例（`pkgs/storage/tests/gen-migrations.scm` + `pkgs/storage/tests/migrations.scm`，TC-STOR-001..003/013..015）：
+  - TC-STOR-015：`ends-with?`、`sql-files`（5 个）、`version<?`、`sort-entries` 乱序排序 `(1 2 3 4 5)`；
+  - TC-STOR-014：连续两次 `generate!` 字节完全相同、生成物非空、`migration-records` 长度 5 = SQL 源数、无遗漏；
+  - TC-STOR-001..003/013：迁移幂等、版本 5、5 行版本表、各表/索引存在、`migration-list` 版本/名称序列、`migration-data.sld` 与 SQL 源一致。
+- 实测（2026-12-21）：`npl test --all` → 19 passed / 0 failed，断言总数 177（本任务新增 10 条生成脚本断言）；`npl run scripts/gen-migrations.scm` 连续运行后 `migration-data.sld` 无 diff（幂等）。
 
 ### 2.7 待补文件
 | 文件 | 函数 → 作用 | 用例 |

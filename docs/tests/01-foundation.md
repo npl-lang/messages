@@ -435,7 +435,7 @@
 | TC-CI-008 | I | I4 | T-CI-007 | `tests/interop/c2s-slixmpp.sh` | 运行互通脚本 | 退出码 `0`；登录、加好友、收发、重连 `4` 项断言全通过 |
 | TC-CI-009 | I | I4 | T-CI-007 | `tests/interop/compliance-0479.sh` | 运行合规套件 | 退出码 `0`；核心与 IM 配置达标项写入 `docs/protocol-matrix.md`；`0` 项失败 |
 | TC-CI-010 | S | I4 | T-CI-014 | 故意在待发布分支引入 `TODO`/`STUB` 标记 | 运行发布门禁检查 | 检查退出码非 `0`；报告精确列出引入标记的文件与行号 |
-| TC-CI-011 | I | I4 | T-SCHEMA-053 | `scripts/gen-migrations.scm` 与 `migration-data.sld` | `npli scripts/gen-migrations.scm` 后 `git diff` | 生成物无 diff（退出码 `0`）；`migration-records` 条数等于 SQL 源文件数 |
+| TC-CI-011 | I | I4 | T-SCHEMA-053 | `scripts/gen-migrations.scm` 与 `migration-data.sld` | `npl run scripts/gen-migrations.scm` 后 `git diff` | 生成物无 diff（退出码 `0`）；`migration-records` 条数等于 SQL 源文件数 |
 | TC-CI-012 | S | I4 | T-SCHEMA-053 | 含 SQLite 专有语法 `AUTOINCREMENT` 的新迁移 SQL | 跑迁移 lint 与双后端执行 | lint 退出码非 `0` 且报告含 `"non-portable SQL"`；PG 端执行被拒绝且版本表不新增行 |
 | TC-CI-013 | I | I4 | T-PERF-002 | 1000 并发基准脚本 | 生成 `docs/benchmarks/i4.md` | 文件存在且含 `1000` 并发记录、内存与延迟数值；退出码 `0` |
 | TC-CI-014 | I | I1 | T-CI-001 | 完整门禁串 | 运行 `npl pkg check && npl build --lib && npl test` | 三条命令退出码均为 `0`；`npl --locked` 模式下同样全绿 |
