@@ -2,9 +2,11 @@
   ;; 配置读取与校验：S 表达式文件 + 环境变量覆盖。
   ;; 文件形如：((domain "example.org") (data-dir "./data")
   ;;           (db (driver sqlite3) (dsn "./data/messages.db"))
-  ;;           (xmpp (port 5222)) (log-level "info"))
+  ;;           (xmpp (port 5222) (host "127.0.0.1") (allow-plaintext #f))
+  ;;           (log-level "info"))
   (export config? config-domain config-data-dir config-driver config-dsn
-          config-log-level config-xmpp-port config-http-host config-http-port
+          config-log-level config-xmpp-port config-xmpp-host config-allow-plaintext
+          config-http-host config-http-port
           config-ref config->alist default-config load-config config-valid?
           config-from-alist)
   (import (scheme base)
@@ -26,6 +28,8 @@
               (cons 'db-dsn "./data/messages.db")
               (cons 'log-level "info")
               (cons 'xmpp-port 5222)
+              (cons 'xmpp-host "127.0.0.1")
+              (cons 'allow-plaintext #f)
               (cons 'http-host "127.0.0.1")
               (cons 'http-port 8080))))
 
@@ -51,6 +55,8 @@
     (define (config-dsn cfg)       (config-ref cfg 'db-dsn))
     (define (config-log-level cfg) (config-ref cfg 'log-level))
     (define (config-xmpp-port cfg) (config-ref cfg 'xmpp-port))
+    (define (config-xmpp-host cfg) (config-ref cfg 'xmpp-host))
+    (define (config-allow-plaintext cfg) (config-ref cfg 'allow-plaintext))
     (define (config-http-host cfg) (config-ref cfg 'http-host))
     (define (config-http-port cfg) (config-ref cfg 'http-port))
     (define (config->alist cfg)    (%config-data cfg))
@@ -69,6 +75,10 @@
                 (cons 'log-level (entry-value al 'log-level "info"))
                 (cons 'xmpp-port (entry-value xmpp 'port
                                    (entry-value al 'xmpp-port 5222)))
+                (cons 'xmpp-host (entry-value xmpp 'host
+                                   (entry-value al 'xmpp-host "127.0.0.1")))
+                (cons 'allow-plaintext (entry-value xmpp 'allow-plaintext
+                                          (entry-value al 'allow-plaintext #f)))
                 (cons 'http-host (entry-value http 'host
                                    (entry-value al 'http-host "127.0.0.1")))
                 (cons 'http-port (entry-value http 'port
@@ -80,6 +90,12 @@
           (let ((p (assq key data)))
             (when p (set-cdr! p (conv v)))))))
 
+    (define (env->bool v)
+      (or (string=? v "1")
+          (string=? v "true")
+          (string=? v "#t")
+          (string=? v "yes")))
+
     (define (env-apply! cfg)
       (let ((data (%config-data cfg)))
         (env-over! data 'domain    "MESSAGES_DOMAIN"    (lambda (v) v))
@@ -88,6 +104,8 @@
         (env-over! data 'db-dsn    "MESSAGES_DB_DSN"    (lambda (v) v))
         (env-over! data 'log-level "MESSAGES_LOG_LEVEL" (lambda (v) v))
         (env-over! data 'xmpp-port "MESSAGES_XMPP_PORT" string->number)
+        (env-over! data 'xmpp-host "MESSAGES_XMPP_HOST" (lambda (v) v))
+        (env-over! data 'allow-plaintext "MESSAGES_ALLOW_PLAINTEXT" env->bool)
         (env-over! data 'http-host "MESSAGES_HTTP_HOST" (lambda (v) v))
         (env-over! data 'http-port "MESSAGES_HTTP_PORT" string->number)
         cfg))
@@ -99,6 +117,19 @@
               (lambda (p) (config-from-alist (read p))))
             (default-config))))
 
+    ;; 回环地址：localhost、::1、127.0.0.0/8。
+    (define (loopback-host? h)
+      (and (string? h)
+           (or (string=? h "localhost")
+               (string=? h "::1")
+               (let* ((s "127.") (len (string-length s)))
+                 (and (>= (string-length h) len)
+                      (let loop ((i 0))
+                        (cond ((= i len) #t)
+                              ((char=? (string-ref h i) (string-ref s i))
+                               (loop (+ i 1)))
+                              (else #f))))))))
+
     (define (config-valid? cfg)
       (and (string? (config-domain cfg))
            (> (string-length (config-domain cfg)) 0)
@@ -108,4 +139,7 @@
            (<= (config-xmpp-port cfg) 65535)
            (integer? (config-http-port cfg))
            (>= (config-http-port cfg) 1)
-           (<= (config-http-port cfg) 65535)))))
+           (<= (config-http-port cfg) 65535)
+           ;; I1 明文偏离：allow-plaintext 仅允许绑定回环地址（EXECUTION-PLAN §5.7）。
+           (or (not (config-allow-plaintext cfg))
+               (loopback-host? (config-xmpp-host cfg)))))))

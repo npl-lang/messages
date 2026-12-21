@@ -23,15 +23,15 @@
 
 ### 1.1 `lib/messages/config.sld` — `TESTED`
 - `config? obj` → 是否配置记录。
-- `default-config` → 默认配置：`domain=localhost`、`data-dir=./data`、`db-driver=sqlite3`、`db-dsn=./data/messages.db`、`log-level=info`、`xmpp-port=5222`、`http-host=127.0.0.1`、`http-port=8080`。
-- `config-from-alist al` → 规范化 S 表达式配置为内部点对 alist；支持 `(db (driver X) (dsn Y))`、`(xmpp (port N))`、`(http (host H) (port P))`。
+- `default-config` → 默认配置：`domain=localhost`、`data-dir=./data`、`db-driver=sqlite3`、`db-dsn=./data/messages.db`、`log-level=info`、`xmpp-port=5222`、`xmpp-host=127.0.0.1`、`allow-plaintext=#f`、`http-host=127.0.0.1`、`http-port=8080`（共 10 项）。
+- `config-from-alist al` → 规范化 S 表达式配置为内部点对 alist；支持 `(db (driver X) (dsn Y))`、`(xmpp (port N) (host H) (allow-plaintext #t/#f))`、`(http (host H) (port P))`。
 - `load-config path` → 读文件；`path=#f` 或文件不存在时用默认；应用环境变量覆盖。
 - `config-ref cfg key [default]` → 通用取值。
-- `config-domain/data-dir/driver/dsn/log-level/xmpp-port/http-host/http-port cfg` → 字段访问器。
-- `config->alist cfg` → 内部 alist。
-- `config-valid? cfg` → 域名非空、driver∈{sqlite3,postgresql}、端口 1..65535。
-- 环境变量：`MESSAGES_DOMAIN`、`MESSAGES_DATA_DIR`、`MESSAGES_DB_DRIVER`、`MESSAGES_DB_DSN`、`MESSAGES_LOG_LEVEL`、`MESSAGES_XMPP_PORT`、`MESSAGES_HTTP_HOST`、`MESSAGES_HTTP_PORT`。
-- 用例（`tests/config.scm`）：默认值断言；嵌套 db/xmpp 解析；无文件加载；`config-valid?` 为真。
+- `config-domain/data-dir/driver/dsn/log-level/xmpp-port/xmpp-host/allow-plaintext/http-host/http-port cfg` → 字段访问器。
+- `config->alist cfg` → 内部 alist（10 项）。
+- `config-valid? cfg` → 域名非空、driver∈{sqlite3,postgresql}、端口 1..65535，且 `allow-plaintext` 仅在 `xmpp-host` 为回环（localhost/::1/127.0.0.0/8）时为真（I1 偏离，EXECUTION-PLAN §5.7）。
+- 环境变量：`MESSAGES_DOMAIN`、`MESSAGES_DATA_DIR`、`MESSAGES_DB_DRIVER`、`MESSAGES_DB_DSN`、`MESSAGES_LOG_LEVEL`、`MESSAGES_XMPP_PORT`、`MESSAGES_XMPP_HOST`、`MESSAGES_ALLOW_PLAINTEXT`（`1`/`true`/`#t`/`yes`→#t）、`MESSAGES_HTTP_HOST`、`MESSAGES_HTTP_PORT`。
+- 用例（`tests/config.scm`，TC-ROOT-001..006）：10 字段默认值与 10 项 alist；嵌套 db/xmpp 解析与缺省回退；嵌套/扁平 http 输入；5 项环境变量覆盖 + 新增 2 项；4 类非法值精确 `#f` + 端口边界与明文回环校验；三种 `load-config` 路径。实测（2026-12-21）：`npl test` → 4 passed / 0 failed，输出无 `FAIL`。
 
 ### 1.2 `lib/messages/context.sld` — `TESTED`
 - `make-context config hooks` → 组装 ctx（now 过程、logger、storage/jobs 占位）。
