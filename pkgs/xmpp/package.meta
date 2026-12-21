@@ -3,5 +3,6 @@
   (name xmpp)
   (version "0.1.0")
   (libraries
-    ((xmpp xmlstream) "lib/xmpp/xmlstream.sld"))
-  (tests "tests/xmlstream.scm"))
+    ((xmpp xmlstream) "lib/xmpp/xmlstream.sld")
+    ((xmpp serializer) "lib/xmpp/serializer.sld"))
+  (tests "tests/xmlstream.scm" "tests/serializer.scm"))

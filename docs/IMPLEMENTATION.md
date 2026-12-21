@@ -244,6 +244,11 @@
 - `serialize-stanza sxml` → bytevector，转义 `&<>"'`。
 - 用例 `tests/xmlstream.scm`：合法流头；逐字节喂入等价整块；DTD/注释/深度 33/65 KiB/非法 UTF-8 拒绝；序列化往返。
 
+### 9.1b `lib/xmpp/serializer.sld` — `TESTED`（T-XMPP-002）
+- `serialize-stanza`/`stream-header`/`stream-close`：SXML→bytevector（UTF-8 无 BOM），属性顺序 from,to,type,id,xml:lang，转义 &<>"'，单引号属性；流头含 UUID v7 id 与 xmlns:stream。
+- 用例（`pkgs/xmpp/tests/serializer.scm`，TC-XMPP-013..017）：属性顺序、转义、序列化→解析往返、流头/尾、确定性。实测：`npl test --all` 26 passed / 0 failed。
+- 工具链事实：`let-values` 绑定 2 变量时，产生方必须恒返回 2 值（不能按需返回裸 `#f`），否则报 `value context: expected 2, got 1`。
+
 ### 9.2 `lib/xmpp/jid.sld` — `TODO`
 - `string->jid s`（localpart `UsernameCaseMapped`、resource `OpaqueString`、domain IDNA2008）、`jid->string`、`jid-bare/full/domain/localpart/resource`、`jid=?`、`valid-jid?`、`valid-domain?`、`precis-prepare profile s`、`idna-to-ascii domain`。
 - 用例 `tests/jid.scm`：`User@Example.COM/Resource`→`user@example.com/Resource`；resource 大小写保留；`straße.de`→`xn--strae-oqa.de`；同形字符不合并；空格/空 label/超长拒绝。
