@@ -37,4 +37,20 @@
     (supervisor-stop! sup)
     (test-equal "supervisor stopped" 'stopped (supervisor-state sup))
     (test-equal "stop order" '(stop-a stop-b b a) started)))
+;; TC-ROOT-017 优雅停机：先停 accept → 排空 → 断链
+(let* ((sup (make-supervisor))
+       (log '()))
+  (supervisor-register-component! sup "c1"
+    (lambda () #f) (lambda () (set! log (cons 'close-c1 log)))
+    (lambda () (set! log (cons 'drain-c1 log))))
+  (supervisor-register-component! sup "c2"
+    (lambda () #f) (lambda () (set! log (cons 'close-c2 log)))
+    (lambda () (set! log (cons 'drain-c2 log))))
+  (supervisor-register! sup "accept"
+    (lambda () #f) (lambda () (set! log (cons 'stop-accept log))))
+  (supervisor-start! sup)
+  (supervisor-stop! sup)
+  (test-equal "TC-ROOT-017 stop order" '(stop-accept drain-c1 drain-c2 close-c1 close-c2)
+              (reverse log))
+  (test-equal "TC-ROOT-017 stopped" 'stopped (supervisor-state sup)))
 (test-end "messages-smoke")

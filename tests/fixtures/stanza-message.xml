@@ -1,0 +1,1 @@
+<message to='bob@localhost' type='chat' id='m1'><body>hello bob</body></message>

@@ -133,13 +133,23 @@
             (metric-register! metrics 'xmpp_connections 'gauge "XMPP connections")
             (metric-register! metrics 'xmpp_stanzas_total 'counter "XMPP stanzas")
             (health-set! health 'db (db-health st) "")
-            ;; 启动 c2s 监听器（XMPP 客户端）
-            (let ((ctx (make-c2s-context
-                         (config-domain cfg)
-                         (lambda (user password)
-                           (verify-password st (config-domain cfg) user password))
-                         metrics)))
-              (start-listener ctx (config-xmpp-host cfg) (config-xmpp-port cfg)))
+            ;; T-ROOT-003 hooks 接线：只经 hook 总线分派，不 import 兄弟服务。
+            ;; 只记 JID/stanza id/类型/计数，不记录正文与口令（T-TELE-011）。
+            (let ((hooks (make-hooks)))
+              (hook-register! hooks 'sync 'connection-stanza
+                (lambda (from stanza)
+                  (metric-inc! metrics 'xmpp_stanzas_total)
+                  #t))
+              (hook-register! hooks 'sync 'session-closed
+                (lambda (jid) #t))
+              (let ((ctx (make-c2s-context
+                           (config-domain cfg)
+                           (lambda (user password)
+                             (verify-password st (config-domain cfg) user password))
+                           metrics #f #f
+                           (lambda (event . args)
+                             (apply hook-emit! hooks 'sync event args)))))
+                (start-listener ctx (config-xmpp-host cfg) (config-xmpp-port cfg))))
             (say (string-append "listening on " (config-http-host cfg) ":"
                                 (number->string (config-http-port cfg))))
             (http-serve (config-http-host cfg) (config-http-port cfg)

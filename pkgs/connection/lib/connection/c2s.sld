@@ -25,17 +25,27 @@
           (telemetry metrics))
   (begin
     (define-record-type <c2s-context>
-      (%make-c2s-context registry domain verify metrics) c2s-context?
+      (%make-c2s-context registry domain verify metrics on-stanza on-close emit) c2s-context?
       (registry c2s-context-registry)
       (domain c2s-context-domain)
       (verify c2s-context-verify)
-      (metrics c2s-context-metrics))
+      (metrics c2s-context-metrics)
+      (on-stanza c2s-context-on-stanza)
+      (on-close c2s-context-on-close)
+      (emit c2s-context-emit))
 
     ;; verify-proc : username password -> #t/#f，由组装层传入（T-AUTH-001 的
     ;; verify-password），避免 connection 直接依赖 auth/storage。
-    (define (make-c2s-context domain verify . maybe-metrics)
+    (define (make-c2s-context domain verify . maybe-opts)
       (%make-c2s-context (make-registry) domain verify
-                        (if (null? maybe-metrics) #f (car maybe-metrics))))
+                        (list-ref maybe-opts 0 #f)
+                        (list-ref maybe-opts 1 #f)
+                        (list-ref maybe-opts 2 #f)
+                        (list-ref maybe-opts 3 #f)))
+
+    (define (list-ref xs i d)
+      (if (< i (length xs)) (list-ref-impl xs i) d))
+    (define (list-ref-impl xs i) (if (= i 0) (car xs) (list-ref-impl (cdr xs) (- i 1))))
 
     (define active-connections 0)
     (define (listener-connections) active-connections)
@@ -131,7 +141,11 @@
                   (unless closed?
                     (set! closed? #t)
                     (when bound-jid
-                      (unregister-session (c2s-context-registry ctx) bound-jid))
+                      (let ((em (c2s-context-emit ctx)))
+                        (when em (em 'session-closed bound-jid)))
+                      (let ((h (c2s-context-on-close ctx)))
+                        (when h (h bound-jid))
+                        (unregister-session (c2s-context-registry ctx) bound-jid)))
                     (set! active-connections (- active-connections 1))
                     (bump! ctx 'xmpp_connections -1)
                     (socket-close sock)))
@@ -141,7 +155,8 @@
                   (let process ()
                     (let ((stanza (next-stanza parser)))
                       (when stanza
-                        (bump! ctx 'xmpp_stanzas_total)
+                        (let ((em (c2s-context-emit ctx)))
+                          (when em (em 'connection-stanza bound-jid stanza)))
                         (let ((tag (car stanza)))
                           (cond
                             ((eq? tag 'auth)
@@ -172,8 +187,11 @@
                                  (set! bound-jid full))))
                             ((eq? tag 'message)
                              (when bound-jid
-                               (route-message (c2s-context-registry ctx)
-                                              bound-jid stanza)))
+                               (let ((h (c2s-context-on-stanza ctx)))
+                                 (if h
+                                     (h ctx bound-jid stanza)
+                                     (route-message (c2s-context-registry ctx)
+                                                    bound-jid stanza)))))
                             (else #f))
                         (process))))
                   (loop auth-user bound-jid)))))))))
