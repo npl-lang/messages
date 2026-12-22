@@ -69,6 +69,7 @@
         "  admin      管理操作（P1/P7）\n"
         "  worker     启动后台任务 worker（P0/P7）\n"
         "  doctor     检查配置、数据库与平台能力\n"
+        "  shutdown   向运行中的 serve 发优雅停机指令\n"
         "\n"
         "选项:\n"
         "  --config PATH  指定配置文件（S 表达式）\n"

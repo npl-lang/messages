@@ -1,0 +1,170 @@
+#!/bin/sh
+# I2 可见 demo：STARTTLS + 加密通道下两人互发消息（T-CONN-004 / T-CONN-009）。
+# 真实起 messages serve 进程 + openssl s_client 握手验证 + 两个 TLS 客户端。
+set -eu
+cd "$(dirname "$0")/.."
+
+TMP="${TMPDIR:-/tmp}"
+PORT=${MESSAGES_XMPP_PORT:-52225}
+HTTP=${MESSAGES_HTTP_PORT:-18090}
+CONTROL=${MESSAGES_CONTROL_PORT:-18190}
+DB="$TMP/messages-tls-login-$$.db"
+LOG="$TMP/messages-tls-login-$$.log"
+CERT="$TMP/messages-tls-login-$$.crt"
+KEY="$TMP/messages-tls-login-$$.key"
+PY="$TMP/messages-tls-login-$$.py"
+TRANSCRIPT="$TMP/messages-tls-login-transcript-$$.txt"
+rm -f "$DB" "$LOG" "$CERT" "$KEY" "$PY" "$TRANSCRIPT"
+
+cleanup() {
+  # 首选：正规的 shutdown 指令，让 serve 经 supervisor 优雅停机。
+  if [ -n "${SERVE_PID:-}" ] && kill -0 "$SERVE_PID" 2>/dev/null; then
+    MESSAGES_CONTROL_PORT="$CONTROL" npl run messages shutdown >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 20 ]; do
+      kill -0 "$SERVE_PID" 2>/dev/null || break
+      sleep 0.1; i=$((i + 1))
+    done
+  fi
+  # 兜底：未响应指令时按 PID 与端口清理（npl-driver 子进程常被 reparent）。
+  if [ -n "${SERVE_PID:-}" ]; then
+    pkill -P "$SERVE_PID" 2>/dev/null || true
+    kill "$SERVE_PID" 2>/dev/null || true
+    wait "$SERVE_PID" 2>/dev/null || true
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    for p in $(lsof -t -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do kill "$p" 2>/dev/null || true; done
+  fi
+  rm -f "$DB" "$LOG" "$CERT" "$KEY" "$PY"
+}
+trap cleanup EXIT INT TERM
+
+echo "== 生成自签证书 =="
+openssl req -x509 -newkey rsa:2048 -nodes -keyout "$KEY" -out "$CERT" \
+  -days 2 -subj '/CN=localhost' >/dev/null 2>&1
+
+echo "== 准备账号 =="
+MESSAGES_DB_DSN="$DB" npl run messages admin add-user alice --password s3cret >/dev/null
+MESSAGES_DB_DSN="$DB" npl run messages admin add-user bob --password hunter2 >/dev/null
+
+# 端口必须先空闲：否则 healthz 可能由遗留进程应答，导致假通过。
+python3 - "$PORT" "$HTTP" "$CONTROL" <<'PYEOF'
+import socket, sys
+for p in sys.argv[1:]:
+    x = socket.socket(); x.settimeout(0.3)
+    if x.connect_ex(('127.0.0.1', int(p))) == 0:
+        print('FAIL 端口已被占用（遗留 serve）: ' + p); sys.exit(1)
+PYEOF
+echo "== 启动 serve（强制 STARTTLS）=="
+MESSAGES_DOMAIN=localhost MESSAGES_XMPP_HOST=127.0.0.1 \
+MESSAGES_XMPP_PORT="$PORT" MESSAGES_HTTP_PORT="$HTTP" MESSAGES_CONTROL_PORT="$CONTROL" \
+MESSAGES_TLS_CERT_FILE="$CERT" MESSAGES_TLS_KEY_FILE="$KEY" \
+MESSAGES_DB_DSN="$DB" \
+  npl run messages serve > "$LOG" 2>&1 &
+SERVE_PID=$!
+
+i=0
+while [ "$i" -lt 40 ]; do
+  if ! kill -0 "$SERVE_PID" 2>/dev/null; then echo "FAIL serve 已退出"; cat "$LOG"; exit 1; fi
+  if curl -sf "http://127.0.0.1:$HTTP/healthz" >/dev/null 2>&1; then break; fi
+  i=$((i + 1)); sleep 0.5
+done
+if [ "$i" -ge 40 ]; then echo "FAIL serve 未启动"; cat "$LOG"; exit 1; fi
+
+cat > "$PY" <<PYEOF
+import socket, base64, ssl, sys, time
+PORT = $PORT
+HOST = '127.0.0.1'
+CTX = ssl.create_default_context()
+CTX.check_hostname = False
+CTX.verify_mode = ssl.CERT_NONE
+
+def show(label, data): print(label + ': ' + data.strip())
+
+def recv_until(s, marker, timeout=5):
+    s.settimeout(timeout)
+    buf = b''
+    try:
+        while marker.encode() not in buf:
+            d = s.recv(4096)
+            if not d: break
+            buf += d
+    except socket.timeout:
+        pass
+    return buf.decode('utf-8', 'replace')
+
+def connect():
+    s = socket.create_connection((HOST, PORT), timeout=5)
+    s.sendall(b"<?xml version='1.0'?><stream:stream to='localhost' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>")
+    h = recv_until(s, '<stream:features>')
+    assert '<starttls' in h and '<required' in h, 'TC-CONN-021 STARTTLS required advertised'
+    return s, h
+
+def starttls(s):
+    s.sendall(b"<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")
+    p = recv_until(s, '<proceed')
+    assert '<proceed' in p, 'TC-CONN-021 proceed'
+    t = CTX.wrap_socket(s, server_hostname='localhost')
+    return t, recv_until(t, '<stream:features>')
+
+def auth(s, u, p):
+    cred = base64.b64encode(('\\x00'+u+'\\x00'+p).encode()).decode()
+    s.sendall(("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>"+cred+"</auth>").encode())
+    return recv_until(s, '<success')
+
+def bind(s):
+    s.sendall(b"<?xml version='1.0'?><stream:stream to='localhost' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>")
+    recv_until(s, '<stream:features>')
+    s.sendall(b"<iq type='set' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/></iq>")
+    return recv_until(s, '<jid>')
+
+# --- 非 TLS 直接 SASL 必须被拒绝（T-CONN-009 / TC-CONN-040）---
+plain, h = connect()
+plain.sendall(b"<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='PLAIN'>AGFsaWNlAHMzY3JldA==</auth>")
+rej = recv_until(plain, 'policy-violation')
+show('S->C plaintext SASL', rej)
+assert 'policy-violation' in rej, 'TC-CONN-040 plaintext SASL must be rejected'
+plain.close()
+
+# --- alice STARTTLS 登录 ---
+a, h1 = connect()
+show('S->C1 pre-tls features', h1)
+a, f1 = starttls(a)
+show('S->C1 TLS stream', f1 + ' [TLS %s / %s]' % (a.version(), a.cipher()[0]))
+assert 'PLAIN' in f1, 'TLS 后应广播 SASL mechanisms'
+ok1 = auth(a, 'alice', 's3cret')
+show('S->C1 auth (TLS)', ok1)
+assert '<success' in ok1, 'alice TLS auth'
+jid_a = bind(a)
+show('S->C1 bind', jid_a)
+
+# --- bob STARTTLS 登录 ---
+b, h2 = connect()
+b, f2 = starttls(b)
+assert '<success' in auth(b, 'bob', 'hunter2'), 'bob TLS auth'
+jid_b = bind(b)
+show('S->C2 bind', jid_b)
+
+# --- 加密通道内互发消息 ---
+a.sendall("<message to='bob@localhost' type='chat' id='t1'><body>encrypted hello</body></message>".encode())
+got = recv_until(b, 'encrypted hello')
+show('S->C2 message id=t1 (over TLS)', got)
+assert '<body>encrypted hello</body>' in got and "from='alice@localhost/" in got
+b.sendall("<message to='alice@localhost' type='chat' id='t2'><body>encrypted reply</body></message>".encode())
+got2 = recv_until(a, 'encrypted reply')
+show('S->C1 message id=t2 (over TLS)', got2)
+assert '<body>encrypted reply</body>' in got2 and "from='bob@localhost/" in got2
+a.close(); b.close()
+print('tls flow: STARTTLS -> SASL -> bind -> alice/bob messages (encrypted)')
+PYEOF
+
+echo "== openssl s_client -starttls xmpp 握手 =="
+HANDSHAKE=$(printf '' | openssl s_client -starttls xmpp -connect "127.0.0.1:$PORT" -servername localhost 2>&1 || true)
+echo "$HANDSHAKE" | grep -E 'Protocol|Cipher|subject=' | head -5
+echo "$HANDSHAKE" | grep -q 'Protocol' || { echo "FAIL openssl 握手未成功"; cat "$LOG"; exit 1; }
+
+if ! python3 "$PY" > "$TRANSCRIPT" 2>&1; then
+  cat "$TRANSCRIPT"; echo "FAIL TLS 登录/收发断言未通过"; cat "$LOG"; exit 1
+fi
+cat "$TRANSCRIPT"
+echo "tls-login demo passed"

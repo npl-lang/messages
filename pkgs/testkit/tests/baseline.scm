@@ -22,7 +22,7 @@
   (with-test-db
     (lambda (st)
       (set! seen (db-health st))
-      (test-equal "TC-TEST-003 version" 5 (store-version st))))
+      (test-equal "TC-TEST-003 version" 9 (store-version st))))
   (test-equal "TC-TEST-003 health inside" #t seen))
 
 ;; TC-TEST-013 夹具隔离：两库互不可见
@@ -32,7 +32,7 @@
       (set! first-id (store-version st))))
   (with-test-db
     (lambda (st)
-      (test-equal "TC-TEST-013 isolated version" 5 (store-version st)))))
+      (test-equal "TC-TEST-013 isolated version" 9 (store-version st)))))
 
 ;; TC-TEST-012 test-error 捕获 error
 (test-error "TC-TEST-012 test-error" (error "boom"))

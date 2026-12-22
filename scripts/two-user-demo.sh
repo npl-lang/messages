@@ -7,6 +7,7 @@ cd "$(dirname "$0")/.."
 TMP="${TMPDIR:-/tmp}"
 PORT=${MESSAGES_XMPP_PORT:-52221}
 HTTP=${MESSAGES_HTTP_PORT:-18086}
+CONTROL=${MESSAGES_CONTROL_PORT:-18186}
 DB="$TMP/messages-two-user-$$.db"
 LOG="$TMP/messages-two-user-$$.log"
 TRANSCRIPT="$TMP/messages-two-user-transcript-$$.txt"
@@ -14,9 +15,17 @@ PYCLIENT="$TMP/messages-two-user-client-$$.py"
 rm -f "$DB" "$LOG" "$TRANSCRIPT"
 
 cleanup() {
+  # 首选：正规的 shutdown 指令，让 serve 经 supervisor 优雅停机。
+  if [ -n "${SERVE_PID:-}" ] && kill -0 "$SERVE_PID" 2>/dev/null; then
+    MESSAGES_CONTROL_PORT="$CONTROL" npl run messages shutdown >/dev/null 2>&1 || true
+    i=0
+    while [ "$i" -lt 20 ]; do
+      kill -0 "$SERVE_PID" 2>/dev/null || break
+      sleep 0.1; i=$((i + 1))
+    done
+  fi
+  # 兜底：未响应指令时按 PID 与端口清理（npl-driver 子进程常被 reparent）。
   if [ -n "${SERVE_PID:-}" ]; then
-    # npl run 会派生 npl-driver 子进程，且常被 reparent 到 PID 1；
-    # pkill -P 之外再按端口精确清理，避免遗留进程占端口/空转。
     pkill -P "$SERVE_PID" 2>/dev/null || true
     kill "$SERVE_PID" 2>/dev/null || true
     wait "$SERVE_PID" 2>/dev/null || true
@@ -36,14 +45,15 @@ MESSAGES_DB_DSN="$DB" npl run messages admin add-user bob --password hunter2 >/d
 
 echo "== 启动 serve =="
 # 端口必须先空闲：否则 healthz 可能由遗留进程应答，导致假通过。
-python3 - "$PORT" <<'PY'
+python3 - "$PORT" "$HTTP" "$CONTROL" <<'PY'
 import socket, sys
-s = socket.socket(); s.settimeout(0.3)
-if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0:
-    print('FAIL 端口已被占用（遗留 serve）: ' + sys.argv[1]); sys.exit(1)
+for p in sys.argv[1:]:
+    x = socket.socket(); x.settimeout(0.3)
+    if x.connect_ex(('127.0.0.1', int(p))) == 0:
+        print('FAIL 端口已被占用（遗留 serve）: ' + p); sys.exit(1)
 PY
 MESSAGES_DOMAIN=localhost MESSAGES_XMPP_HOST=127.0.0.1 \
-MESSAGES_XMPP_PORT="$PORT" MESSAGES_HTTP_PORT="$HTTP" \
+MESSAGES_XMPP_PORT="$PORT" MESSAGES_HTTP_PORT="$HTTP" MESSAGES_CONTROL_PORT="$CONTROL" \
 MESSAGES_ALLOW_PLAINTEXT=1 MESSAGES_DB_DSN="$DB" \
   npl run messages serve > "$LOG" 2>&1 &
 SERVE_PID=$!

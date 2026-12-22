@@ -3,6 +3,7 @@
   (export run-app)
   (import (scheme base)
           (scheme write)
+          (scheme process-context)
           (npl fs)
           (npl crypto)
           (npl tls)
@@ -13,7 +14,11 @@
           (messages config)
           (messages context)
           (messages hooks)
+          (messages lifecycle)
+          (npl net)
+          (npl thread virtual)
           (storage db)
+          (storage migrations)
           (storage accounts)
           (npl dbi)
           (auth account)
@@ -21,7 +26,8 @@
           (web middleware)
           (telemetry metrics)
           (telemetry health)
-          (connection c2s))
+          (connection c2s)
+          (connection tls-io))
   (begin
     (define (say . xs)
       (for-each display xs)
@@ -103,7 +109,7 @@
                            "application/json")))
         (router-add! router "GET" "/readyz"
           (lambda (req)
-            (if (and (db-health st) (= (store-version st) 5))
+            (if (and (db-health st) = (store-version st) (length (migration-list)))
                 (text-response 200 "OK" "ready\n" "text/plain")
                 (text-response 503 "Service Unavailable" "not ready\n" "text/plain"))))
         (router-add! router "GET" "/metrics"
@@ -123,18 +129,38 @@
                           (text-response 404 "Not Found" "Not Found\n" "text/plain")))))))
           (wrap-middleware handler (list (security-headers))))))
 
+    ;; 控制端口：默认 http-port + 1，可用 MESSAGES_CONTROL_PORT 覆盖（仅 loopback）。
+    (define (control-port cfg)
+      (let ((v (get-environment-variable "MESSAGES_CONTROL_PORT")))
+        (if v (string->number v) (+ (config-http-port cfg) 1))))
+
+    ;; messages shutdown：向控制端口发一条指令，让 serve 走 supervisor 优雅停机。
+    (define (cmd-shutdown cfg)
+      (let ((port (control-port cfg)))
+        (guard (e (else
+                    (say (string-append "shutdown: 无法连接控制端口 "
+                                       (number->string port)))
+                    #f))
+          (let ((s (tcp-connect "127.0.0.1" port)))
+            (socket-write-all s (string->utf8 "shutdown\n"))
+            (let ((r (guard (e (else "")) (socket-read-line s))))
+              (socket-close s)
+              (say (string-append "shutdown: " (if (string? r) r "")))
+              #t)))))
+
     (define (cmd-serve cfg)
       (with-storage cfg
         (lambda (st)
           (migrate! st)
           (let ((metrics (make-metrics))
-                (health (make-health)))
+                (health (make-health))
+                (sup (make-supervisor))
+                (http-srv #f))
             (metric-register! metrics 'http_requests_total 'counter "HTTP requests")
             (metric-register! metrics 'xmpp_connections 'gauge "XMPP connections")
             (metric-register! metrics 'xmpp_stanzas_total 'counter "XMPP stanzas")
             (health-set! health 'db (db-health st) "")
             ;; T-ROOT-003 hooks 接线：只经 hook 总线分派，不 import 兄弟服务。
-            ;; 只记 JID/stanza id/类型/计数，不记录正文与口令（T-TELE-011）。
             (let ((hooks (make-hooks)))
               (hook-register! hooks 'sync 'connection-stanza
                 (lambda (from stanza)
@@ -148,12 +174,42 @@
                              (verify-password st (config-domain cfg) user password))
                            metrics #f #f
                            (lambda (event . args)
-                             (apply hook-emit! hooks 'sync event args)))))
-                (start-listener ctx (config-xmpp-host cfg) (config-xmpp-port cfg))))
-            (say (string-append "listening on " (config-http-host cfg) ":"
-                                (number->string (config-http-port cfg))))
-            (http-serve (config-http-host cfg) (config-http-port cfg)
-                        (make-handler cfg metrics health st))))))
+                             (apply hook-emit! hooks 'sync event args))
+                           (let ((pol (tls-policy (config-tls-cert-file cfg)
+                                                 (config-tls-key-file cfg))))
+                             (if (and pol (tls-policy-available? pol))
+                                 (tls-policy-config pol)
+                                 #f))
+                           st)))
+                ;; 组件化启动/停止：c2s 带占位 drain（真正排空在途 stanza 留 T-ROOT-014）
+                (supervisor-register-component! sup "c2s"
+                  (lambda () (start-listener ctx (config-xmpp-host cfg)
+                                            (config-xmpp-port cfg)))
+                  (lambda () (stop-listener))
+                  (lambda () #t))
+                (supervisor-register! sup "http"
+                  (lambda () (set! http-srv
+                               (http-server-start (config-http-host cfg)
+                                                  (config-http-port cfg)
+                                                  (make-handler cfg metrics health st))))
+                  (lambda () (when http-srv (http-server-stop http-srv))))
+                (supervisor-start! sup)
+                (say (string-append "listening on " (config-http-host cfg) ":"
+                                    (number->string (config-http-port cfg))))
+                ;; 控制监听器：收到任意一行指令 → supervisor-stop! → 关闭控制端口 → 退出
+                (let* ((cport (control-port cfg))
+                       (ctl (tcp-listen "127.0.0.1" cport))
+                       (ctl-vt (make-virtual-thread
+                                 (lambda ()
+                                   (let ((s (tcp-accept ctl)))
+                                     (guard (e (else #f)) (socket-read-line s))
+                                     (guard (e (else #f))
+                                       (socket-write-all s (string->utf8 "ok\n")))
+                                     (guard (e (else #f)) (socket-close s))
+                                     (supervisor-stop! sup)
+                                     (tcp-close ctl))))))
+                  (virtual-thread-start! ctl-vt)
+                  (virtual-thread-join! ctl-vt))))))))
 
     ;; cmd-admin : 管理子命令 add-user / disable-user / change-password。
     ;; rest = (子命令 用户名 参数...)，--password 的值从 rest 中解析。
@@ -206,6 +262,7 @@
           ((not (config-valid? cfg))
            (say "配置无效：请检查 domain / driver / 端口。")
            #f)
+          ((string=? (cli-command cli) "shutdown") (cmd-shutdown cfg))
           ((string=? (cli-command cli) "doctor") (cmd-doctor cfg))
           ((string=? (cli-command cli) "migrate") (cmd-migrate cfg))
           ((string=? (cli-command cli) "serve") (cmd-serve cfg))

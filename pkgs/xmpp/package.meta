@@ -10,5 +10,6 @@
     ((xmpp errors)       "lib/xmpp/errors.sld")
     ((xmpp stream-features) "lib/xmpp/stream-features.sld")
     ((xmpp sasl)         "lib/xmpp/sasl.sld")
-    ((xmpp bind)         "lib/xmpp/bind.sld"))
-  (tests "tests/xmlstream.scm" "tests/serializer.scm" "tests/jid.scm" "tests/stanza-errors.scm" "tests/features-sasl-bind.scm" "tests/security.scm"))
+    ((xmpp bind)         "lib/xmpp/bind.sld")
+    ((xmpp xep-iq)       "lib/xmpp/xep-iq.sld"))
+  (tests "tests/xmlstream.scm" "tests/serializer.scm" "tests/jid.scm" "tests/stanza-errors.scm" "tests/features-sasl-bind.scm" "tests/security.scm" "tests/xep-iq.scm"))

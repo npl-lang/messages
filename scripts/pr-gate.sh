@@ -9,4 +9,8 @@ sh scripts/doc-consistency.sh
 sh scripts/check-manifest.sh
 sh scripts/check-pkg-discipline.sh
 sh scripts/two-user-demo.sh
+sh scripts/tls-login-demo.sh
+sh scripts/offline-mam-demo.sh
+sh scripts/iq-features-demo.sh
+sh scripts/test-shutdown.sh
 echo "pr gate passed"

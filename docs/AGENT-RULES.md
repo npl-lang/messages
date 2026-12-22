@@ -115,6 +115,7 @@
 7. `:memory:` DSN 不跨进程共享，E2E 演示的 DSN 必须是临时文件（见 `EXECUTION-PLAN.md` §5.5）。
 8. 协议兼容：从 I2 起强制 STARTTLS，之后**只增 feature 不删 feature**；Schema 只增不改、迁移单事务幂等。
 9. 发现文档互相矛盾或账本失配，在报告里写明，不要擅自改规格绕过。
+10. 起停 `messages serve` 必须通过 `scripts/with-server.sh` 或脚本里的 `messages shutdown` 指令，结束时确认端口释放、无 `npl-driver` 残留；禁止 `npl run messages serve ... | head` 之类 ad-hoc 组合（曾导致 48 分钟挂起与孤儿进程），也禁止用 `kill $PID` 作为唯一停机手段（`npl run` 的子进程常被 reparent）。
 
 ---
 

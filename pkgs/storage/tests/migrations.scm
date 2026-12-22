@@ -36,9 +36,9 @@
 ;; ---------------------------------------------------------------------------
 (with-fresh-db
   (lambda (st path)
-    (test-equal "applied version" 5 (migrate! st))
-    (test-equal "idempotent re-migrate" 5 (migrate! st))
-    (test-equal "store-version=5" 5 (store-version st))
+    (test-equal "applied version" 9 (migrate! st))
+    (test-equal "idempotent re-migrate" 9 (migrate! st))
+    (test-equal "store-version=9" 9 (store-version st))
     (test-assert "health check" (db-health st))))
 
 ;; ---------------------------------------------------------------------------
@@ -49,10 +49,10 @@
     (migrate! st)
     (let ((row (dbi-query-one (storage-conn st)
                               "SELECT COUNT(*) FROM schema_migrations" '())))
-      (test-equal "five migrations recorded" 5 (vector-ref row 0)))
+      (test-equal "nine migrations recorded" 9 (vector-ref row 0)))
     (let ((row (dbi-query-one (storage-conn st)
-                              "SELECT name FROM schema_migrations WHERE version = 5" '())))
-      (test-equal "version=5 name" "account_credentials" (vector-ref row 0)))
+                              "SELECT name FROM schema_migrations WHERE version = 9" '())))
+      (test-equal "version=9 name" "sm_states" (vector-ref row 0)))
     (let ((row (dbi-query-one (storage-conn st)
                               "SELECT COUNT(*) FROM accounts" '())))
       (test-equal "accounts table exists" 0 (vector-ref row 0)))
@@ -97,37 +97,38 @@
       (test-equal "migrations-up-to 2 length" 2 (length up2))
       (test-equal "migrations-up-to 2 versions" '(1 2)
                   (map migration-version up2)))
-    (test-equal "migration-list versions" '(1 2 3 4 5)
+    (test-equal "migration-list versions" '(1 2 3 4 5 6 7 8 9)
                 (map migration-version (migration-list)))
     (test-equal "migration-list names"
-                '("schema_migrations" "accounts" "jobs" "audit_log" "account_credentials")
+                '("schema_migrations" "accounts" "jobs" "audit_log" "account_credentials"
+                 "scram_credentials" "offline_messages" "archive_messages" "sm_states")
                 (map migration-name (migration-list)))
     (test-assert "0005 SQL mentions account_credentials"
                  (string-contains-ci (migration-sql (list-ref (migration-list) 4))
                                       "account_credentials"))))
 
 ;; ---------------------------------------------------------------------------
-;; 迁移 teardown：关闭后重开同一文件库，版本保持 5、不重复执行迁移；删除文件后
-;; 再打开得到干净库（再次 migrate! 仍返回 5）。
+;; 迁移 teardown：关闭后重开同一文件库，版本保持 9、不重复执行迁移；删除文件后
+;; 再打开得到干净库（再次 migrate! 仍返回 9）。
 ;; ---------------------------------------------------------------------------
 (let ((path (tmp-db-path)))
   (when (fs-exists? path) (fs-delete-file path))
   (let ((st1 (open-storage 'sqlite3 path)))
-    (test-equal "first migrate on fresh file" 5 (migrate! st1))
+    (test-equal "first migrate on fresh file" 9 (migrate! st1))
     (close-storage st1))
-  ;; 重开：版本保持 5，schema_migrations 仍 5 行。
+  ;; 重开：版本保持 5，schema_migrations 仍 9 行。
   (let ((st2 (open-storage 'sqlite3 path)))
-    (test-equal "reopen version" 5 (store-version st2))
-    (test-equal "reopen re-migrate idempotent" 5 (migrate! st2))
+    (test-equal "reopen version" 9 (store-version st2))
+    (test-equal "reopen re-migrate idempotent" 9 (migrate! st2))
     (let ((row (dbi-query-one (storage-conn st2)
                               "SELECT COUNT(*) FROM schema_migrations" '())))
-      (test-equal "no duplicate rows after reopen" 5 (vector-ref row 0)))
+      (test-equal "no duplicate rows after reopen" 9 (vector-ref row 0)))
     (close-storage st2))
   ;; teardown：删库文件后干净重建。
   (fs-delete-file path)
   (let ((st3 (open-storage 'sqlite3 path)))
     (test-equal "fresh db after teardown" 0 (store-version st3))
-    (test-equal "re-migrate after teardown" 5 (migrate! st3))
+    (test-equal "re-migrate after teardown" 9 (migrate! st3))
     (close-storage st3))
   (when (fs-exists? path) (fs-delete-file path)))
 

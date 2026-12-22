@@ -3,6 +3,8 @@
   (name messaging)
   (version "0.1.0")
   (libraries
-    ((messaging router) "lib/messaging/router.sld"))
-  (tests "tests/router.scm")
-  (dependencies (path "../session") (path "../xmpp")))
+    ((messaging router) "lib/messaging/router.sld")
+    ((messaging offline) "lib/messaging/offline.sld")
+    ((messaging mam) "lib/messaging/mam.sld"))
+  (tests "tests/router.scm" "tests/offline.scm")
+  (dependencies (path "../session") (path "../xmpp") (path "../storage")))

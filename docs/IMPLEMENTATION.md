@@ -501,3 +501,61 @@
 - 已纳入 `scripts/check.sh`：在 `npl test --all` 输出扫描之后执行，失败即整体退出非零。
 
 > 口径说明：`docs/AGENT-RULES.md` §6 第 7 条与 `TRACEABILITY.md` §5 称任务「用例」列与 §4 账本「由脚本生成」，但 `T-DOC-006` 任务行只要求校验九项；本脚本实现为**校验器**（不自动改写文档），避免与「不改任务/用例 ID」纪律冲突。该口径差异需在后续迭代统一。
+
+---
+
+## 26. I2 首个大步：STARTTLS、离线/MAM、常见 IQ（可见 demo）
+
+### 26.1 `(connection tls-io)` — `TESTED`（T-CONN-004 / T-ENC-003）
+- `tls-policy cert key`：用 `(npl tls)` 的 `make-tls-server-config` 建服务端配置（`min-version tls1.2`），缺证书/文件不可读时返回 #f 而不抛错。
+- `tls-handshake-loop!` / `tls-drain-all!` / `tls-read-chunk` / `tls-write-all!`：基于异步 memory-BIO 会话 `make-tls-session`、`tls-session-feed!`/`handshake!`/`read!`/`write!`/`drain!`，每连接单所有者独占。
+- 用例：`pkgs/connection/tests/tls.scm`（配置缺失返回 #f、有证书时 server-config 与 async session 可创建）、`scripts/tls-login-demo.sh` 的 `openssl s_client -starttls xmpp` 握手（TLSv1.3）与 Python `ssl` 客户端。
+
+### 26.2 `lib/messages/config.sld` / `app.sld` — `TESTED`（T-ROOT-008）
+- 新增 `config-tls-cert-file`/`config-tls-key-file`/`config-tls-min-version`/`config-tls-ca-file`，支持 `(tls (cert-file ...))` 嵌套与 `MESSAGES_TLS_*` 环境变量；TLS 选项放在 config 记录的独立字段，`config->alist` 仍保持 I1 的 10 项契约。
+- `cmd-serve` 把 `tls-policy` 与 storage 句柄注入 `make-c2s-context`；`/readyz` 改为 `(length (migration-list))` 动态版本判定，不再硬编码。
+- 用例：`tests/config.scm`（10 项 alist 契约）、`scripts/run-server-test.sh`（`/readyz` 200）。
+
+### 26.3 `pkgs/connection/lib/connection/c2s.sld` — `TESTED`（I2 增量）
+- `features-of` 按阶段广播：有 TLS 配置时 `pre-tls` 广播 `<starttls><required/></starttls>`；`<starttls/>` → `<proceed/>` → 异步 TLS 握手 → `reset-parser!` → 新流头 + mechanisms；TLS 建立前直接 SASL 回 `policy-violation`（T-CONN-009 / TC-CONN-040）。
+- `out!`/`in!` 抽象在握手后切换到加解密通道；`respond!` 统一 SXML/字符串响应；`handle-mam!` 处理 `urn:xmpp:mam:2` 查询。
+- 用例：`scripts/tls-login-demo.sh`（明文拒绝、TLS 登录、加密互发）、`scripts/offline-mam-demo.sh`、`scripts/iq-features-demo.sh`。
+
+### 26.4 `(messaging offline)` / `(messaging mam)` — `TESTED`（T-MSG-004/005, T-XEP-020/021）
+- 迁移 0006–0009：`scram_credentials`、`offline_messages`、`archive_messages`、`sm_states`；`archive_messages` 唯一键为 `(owner, stanza_id)`（同一 stanza 在收发双方各一条归档）。
+- `archive-message!`/`store-offline!`/`fetch-offline!`/`mam-records`/`delay-stamp`/`with-delay-stamp`/`with-from-attr`；`mam-result-xml`/`mam-fin-xml`/`rsm-set-xml`。
+- 用例：`pkgs/messaging/tests/offline.scm`（离线写入/顺序/清空、归档 peer 过滤、UTC 延迟戳、MAM XML）、`scripts/offline-mam-demo.sh`（离线投递带 `<delay>`、MAM `<result>` + `<fin complete='true'>` + RSM `<count>1</count>`）。
+
+### 26.5 `(xmpp xep-iq)` — `TESTED`（T-XEP-001/002/004/005/006）
+- `iq-response` 纯 SXML：ping → result；disco#info（identity + 7 个 feature）/disco#items；version；last（seconds=0）；time（`<tzo>+00:00</tzo>` + UTC）；未知 IQ → `feature-not-implemented`。
+- 用例：`pkgs/xmpp/tests/xep-iq.scm`、`scripts/iq-features-demo.sh`（真实 TCP 逐条断言，含未知 IQ 后会话仍 bound）。
+
+### 26.6 可见 demo（`scripts/demo-all.sh` 一键跑）
+| 脚本 | 演示内容 |
+| --- | --- |
+| `scripts/two-user-demo.sh` | I1 永久回归：明文 loopback 两人互发 + 6 个负例 |
+| `scripts/tls-login-demo.sh` | `openssl s_client -starttls xmpp`（TLSv1.3）+ 明文 SASL 被拒 + 两个 TLS 客户端加密互发 |
+| `scripts/offline-mam-demo.sh` | bob 离线时 alice 发消息 → 上线按序收到 `<delay>` → MAM 查询出归档 |
+| `scripts/iq-features-demo.sh` | ping / disco#info / version / last / time / 未知 IQ |
+- 四个脚本均已纳入 `scripts/pr-gate.sh`；启动前检查端口空闲、结束时按 PID 与端口双重清理 `npl-driver` 子进程，无遗留进程。
+
+> 口径说明：本大步把 I2 的部分 XEP 子库以共享 `(xmpp xep-iq)`、`(messaging mam)` 实现，未按 §9.9 为每个 XEP 单独建子库；`T-XEP-001..007/020..022` 的 U 层与 E 层行为已覆盖，若后续需要逐 XEP 子库拆分需按 `AGENT-RULES.md` §8 先报告。SCRAM、PRECIS/IDNA 全量、存储池/重试、jobs worker 等剩余 I2 任务仍未开始。
+
+---
+
+## 27. 优雅停机闭环（T-ROOT-005 接线 / shutdown 指令）
+
+### 27.1 `lib/messages/app.sld` — `TESTED`
+- `control-port cfg`：默认 `http-port + 1`，可用 `MESSAGES_CONTROL_PORT` 覆盖，仅绑定 `127.0.0.1`。
+- `cmd-shutdown cfg`：向控制端口发 `shutdown\n`，读回 `ok\n` 后退出 0；连不上时打印明确原因并返回 #f。
+- `cmd-serve` 改为组件化：`(messages lifecycle)` 的 `make-supervisor` 注册 `c2s`（`start-listener`/`stop-listener` + 占位 drain）与 `http`（`http-server-start` 保存句柄 / `http-server-stop`），`supervisor-start!` 顺序启动；控制监听器收到指令后 `supervisor-stop!` 逆序停组件 → `tcp-close` 控制端口 → `cmd-serve` 返回、进程退出。不再使用阻塞的 `http-serve`。
+- `run-app` 增加 `shutdown` 分发，`cli-usage` 列出该命令。
+- 用例：`scripts/test-shutdown.sh`（TC-ROOT-017：serve 就绪 → 发指令 → 2 秒内退出 → 三个端口释放 → 无新增 `npl-driver` 残留，5/5 PASS）、`scripts/pr-gate.sh`（纳入 PR 门禁）。
+
+### 27.2 `scripts/with-server.sh` — `TESTED`
+- 统一服务起停 helper：`--tls`（自签证书）/ `--port` / `--http` / `--control` / `--db`，启动前校验三个端口空闲、轮询 healthz 就绪、执行传入命令，退出时**优先发 `messages shutdown` 指令**，未响应再按 PID（`pkill -P` + `kill`）与端口（`lsof`）兜底清理。
+- 四个 demo 脚本与 `scripts/test-shutdown.sh` 的 cleanup 已统一采用「shutdown 指令 → 兜底清理」两段式；`MESSAGES_CONTROL_PORT` 各自独立分配（18186/18190/18194/18195），避免与既有测试端口冲突。
+
+> 根因记录：此前 `timeout 8 npl run messages serve 2>&1 | head -20` 使 ad-hoc 诊断命令挂 48 分钟——`timeout` 只杀 `npl` 包装进程，派生的 `npl-driver` 子进程 reparent 到 PID 1 且继承 stdout 管道，`head` 永远等不到 EOF；serve 是长驻进程，没有停止指令就一直跑。现在有正规指令与统一 helper，脚本侧不再出现该组合。
+>
+> 已知限制：c2s 组件的 drain 目前是占位（`#t`），**在途连接出站队列的真正排空**仍留 `T-ROOT-014`（I10 `drain!`）；停机时进程退出由 OS 关闭剩余 socket，端口与进程均无残留，但不保证在途 stanza 全部送达。

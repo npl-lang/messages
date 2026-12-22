@@ -31,8 +31,12 @@ npl test                               # 验证迁移可重复执行
 | 3 | `jobs` | `pkgs/storage/migrations/0003_jobs.sql` | `jobs`、`jobs_ready_idx` | 持久化任务队列与就绪索引 |
 | 4 | `audit_log` | `pkgs/storage/migrations/0004_audit_log.sql` | `audit_log` | 管理动作与安全事件审计 |
 | 5 | `account_credentials` | `pkgs/storage/migrations/0005_account_credentials.sql` | `account_credentials` | 非 SCRAM 口令（Argon2id 哈希），account_id 唯一 |
+| 6 | `scram_credentials` | `pkgs/storage/migrations/0006_scram_credentials.sql` | `scram_credentials` | SCRAM 验证子（salt/iterations/stored_key/server_key），I2 |
+| 7 | `offline_messages` | `pkgs/storage/migrations/0007_offline_messages.sql` | `offline_messages` | 离线消息（XEP-0160），I2 |
+| 8 | `archive_messages` | `pkgs/storage/migrations/0008_archive_messages.sql` | `archive_messages` | MAM 归档（XEP-0313），I2 |
+| 9 | `sm_states` | `pkgs/storage/migrations/0009_sm_states.sql` | `sm_states` | SM 恢复态（XEP-0198），I2 |
 
-当前最新版本：**5**（`messages doctor` 可实时读取）。
+当前最新版本：**9**（`messages doctor` 可实时读取）。
 
 ## 3. 新增迁移的流程
 

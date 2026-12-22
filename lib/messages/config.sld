@@ -7,6 +7,7 @@
   (export config? config-domain config-data-dir config-driver config-dsn
           config-log-level config-xmpp-port config-xmpp-host config-allow-plaintext
           config-http-host config-http-port
+          config-tls-cert-file config-tls-key-file config-tls-min-version config-tls-ca-file
           config-ref config->alist default-config load-config config-valid?
           config-from-alist)
   (import (scheme base)
@@ -16,9 +17,17 @@
           (npl fs))
   (begin
     (define-record-type <config>
-      (%make-config data)
+      (%make-config data tls)
       config?
-      (data %config-data))
+      (data %config-data)
+      (tls %config-tls))
+
+    ;; TLS 选项独立于核心 alist（config->alist 保持 I1 的 10 项契约）。
+    (define (tls-defaults)
+      (list (cons 'cert-file #f)
+            (cons 'key-file #f)
+            (cons 'min-version "1.2")
+            (cons 'ca-file #f)))
 
     (define (default-config)
       (%make-config
@@ -31,7 +40,8 @@
               (cons 'xmpp-host "127.0.0.1")
               (cons 'allow-plaintext #f)
               (cons 'http-host "127.0.0.1")
-              (cons 'http-port 8080))))
+              (cons 'http-port 8080))
+        (tls-defaults)))
 
     (define (alist-value al k d)
       (let ((p (assq k al)))
@@ -60,6 +70,11 @@
     (define (config-http-host cfg) (config-ref cfg 'http-host))
     (define (config-http-port cfg) (config-ref cfg 'http-port))
     (define (config->alist cfg)    (%config-data cfg))
+    (define (tls-ref cfg key) (alist-value (%config-tls cfg) key #f))
+    (define (config-tls-cert-file cfg) (tls-ref cfg 'cert-file))
+    (define (config-tls-key-file cfg)  (tls-ref cfg 'key-file))
+    (define (config-tls-min-version cfg) (tls-ref cfg 'min-version))
+    (define (config-tls-ca-file cfg) (tls-ref cfg 'ca-file))
 
     (define (config-from-alist al)
       (let* ((db (alist-value al 'db '()))
@@ -82,7 +97,16 @@
                 (cons 'http-host (entry-value http 'host
                                    (entry-value al 'http-host "127.0.0.1")))
                 (cons 'http-port (entry-value http 'port
-                                   (entry-value al 'http-port 8080)))))))
+                                   (entry-value al 'http-port 8080))))
+          (let ((tls (alist-value al 'tls '())))
+            (list (cons 'cert-file (entry-value tls 'cert-file
+                                     (entry-value al 'tls-cert-file #f)))
+                  (cons 'key-file (entry-value tls 'key-file
+                                    (entry-value al 'tls-key-file #f)))
+                  (cons 'min-version (entry-value tls 'min-version
+                                       (entry-value al 'tls-min-version "1.2")))
+                  (cons 'ca-file (entry-value tls 'ca-file
+                                   (entry-value al 'tls-ca-file #f))))))))
 
     (define (env-over! data key var conv)
       (let ((v (get-environment-variable var)))
@@ -97,7 +121,8 @@
           (string=? v "yes")))
 
     (define (env-apply! cfg)
-      (let ((data (%config-data cfg)))
+      (let ((data (%config-data cfg))
+            (tls (%config-tls cfg)))
         (env-over! data 'domain    "MESSAGES_DOMAIN"    (lambda (v) v))
         (env-over! data 'data-dir  "MESSAGES_DATA_DIR"  (lambda (v) v))
         (env-over! data 'db-driver "MESSAGES_DB_DRIVER" string->symbol)
@@ -108,6 +133,10 @@
         (env-over! data 'allow-plaintext "MESSAGES_ALLOW_PLAINTEXT" env->bool)
         (env-over! data 'http-host "MESSAGES_HTTP_HOST" (lambda (v) v))
         (env-over! data 'http-port "MESSAGES_HTTP_PORT" string->number)
+        (env-over! tls 'cert-file "MESSAGES_TLS_CERT_FILE" (lambda (v) v))
+        (env-over! tls 'key-file  "MESSAGES_TLS_KEY_FILE"  (lambda (v) v))
+        (env-over! tls 'min-version "MESSAGES_TLS_MIN_VERSION" (lambda (v) v))
+        (env-over! tls 'ca-file "MESSAGES_TLS_CA_FILE" (lambda (v) v))
         cfg))
 
     (define (load-config path)
