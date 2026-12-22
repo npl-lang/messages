@@ -33,7 +33,8 @@
 - 环境变量：`MESSAGES_DOMAIN`、`MESSAGES_DATA_DIR`、`MESSAGES_DB_DRIVER`、`MESSAGES_DB_DSN`、`MESSAGES_LOG_LEVEL`、`MESSAGES_XMPP_PORT`、`MESSAGES_XMPP_HOST`、`MESSAGES_ALLOW_PLAINTEXT`（`1`/`true`/`#t`/`yes`→#t）、`MESSAGES_HTTP_HOST`、`MESSAGES_HTTP_PORT`。
 - 用例（`tests/config.scm`，TC-ROOT-001..006）：10 字段默认值与 10 项 alist；嵌套 db/xmpp 解析与缺省回退；嵌套/扁平 http 输入；5 项环境变量覆盖 + 新增 2 项；4 类非法值精确 `#f` + 端口边界与明文回环校验；三种 `load-config` 路径。实测（2026-12-21）：`npl test --all` → 18 passed（子包全量） / 0 failed，输出无 `FAIL`。
 
-### 1.2 `lib/messages/context.sld` — `TESTED`
+### 1.2b `lib/messages/context.sld` — `TESTED`（T-ROOT-004）
+- 新增 `context-registry`/`set-registry!`（连同 storage/jobs/now）；实测 `npl test --all` 36 passed。
 - `make-context config hooks` → 组装 ctx（now 过程、logger、storage/jobs 占位）。
 - `context-domain ctx` → config 里的域名。
 - `context-now ctx` → 当前 UTC epoch 毫秒。

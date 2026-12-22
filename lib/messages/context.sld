@@ -2,7 +2,8 @@
   ;; service-ctx：显式传给各服务模块的组装上下文。
   (export context? make-context context-config context-hooks context-domain
           context-now context-log context-storage context-set-storage!
-          context-jobs context-set-jobs! make-default-logger)
+          context-jobs context-set-jobs! context-registry context-set-registry!
+          make-default-logger)
   (import (scheme base)
           (scheme write)
           (npl time)
@@ -31,19 +32,20 @@
             (newline)))))
 
     (define-record-type <context>
-      (%make-context config hooks now-fn log-fn storage jobs)
+      (%make-context config hooks now-fn log-fn storage jobs registry)
       context?
       (config context-config)
       (hooks context-hooks)
       (now-fn %context-now)
       (log-fn %context-log)
       (storage %context-storage %context-storage-set!)
-      (jobs %context-jobs %context-jobs-set!))
+      (jobs %context-jobs %context-jobs-set!)
+      (registry %context-registry %context-registry-set!))
 
     (define (make-context config hooks)
       (%make-context config hooks now-ms
                      (make-default-logger (config-ref config 'log-level "info"))
-                     #f #f))
+                     #f #f #f))
 
     (define (context-domain ctx)
       (config-ref (context-config ctx) 'domain))
@@ -56,4 +58,6 @@
     (define (context-storage ctx) (%context-storage ctx))
     (define (context-set-storage! ctx s) (%context-storage-set! ctx s) ctx)
     (define (context-jobs ctx) (%context-jobs ctx))
-    (define (context-set-jobs! ctx j) (%context-jobs-set! ctx j) ctx)))
+    (define (context-set-jobs! ctx j) (%context-jobs-set! ctx j) ctx)
+    (define (context-registry ctx) (%context-registry ctx))
+    (define (context-set-registry! ctx r) (%context-registry-set! ctx r) ctx)))

@@ -21,18 +21,21 @@
           (xmpp bind)
           (session registry)
           (session outbound)
-          (messaging router))
+          (messaging router)
+          (telemetry metrics))
   (begin
     (define-record-type <c2s-context>
-      (%make-c2s-context registry domain verify) c2s-context?
+      (%make-c2s-context registry domain verify metrics) c2s-context?
       (registry c2s-context-registry)
       (domain c2s-context-domain)
-      (verify c2s-context-verify))
+      (verify c2s-context-verify)
+      (metrics c2s-context-metrics))
 
     ;; verify-proc : username password -> #t/#f，由组装层传入（T-AUTH-001 的
     ;; verify-password），避免 connection 直接依赖 auth/storage。
-    (define (make-c2s-context domain verify)
-      (%make-c2s-context (make-registry) domain verify))
+    (define (make-c2s-context domain verify . maybe-metrics)
+      (%make-c2s-context (make-registry) domain verify
+                        (if (null? maybe-metrics) #f (car maybe-metrics))))
 
     (define active-connections 0)
     (define (listener-connections) active-connections)
@@ -91,10 +94,20 @@
               (else (loop (cdr xs))))))
 
     ;; 处理单连接
+    (define (bump! ctx name . maybe-n)
+      (let ((m (c2s-context-metrics ctx))
+            (delta (if (null? maybe-n) 1 (car maybe-n))))
+        (when m
+          (if (= delta -1)
+              (metric-set! m name (- (metric-get m name 0) 1))
+              (metric-inc! m name delta)))))
+
     (define (handle-connection ctx sock)
       (set! active-connections (+ active-connections 1))
+      (bump! ctx 'xmpp_connections)
       (let ((parser (make-stream-parser))
-            (state (make-session)))
+            (state (make-session))
+            (closed? #f))
         ;; 服务器先发流头 + SASL features（脚本客户端在 connect 后即等待）
         (let ((id (uuid->string (uuid-v7))))
           (send-header! sock (c2s-context-domain ctx) id)
@@ -115,16 +128,20 @@
                 (loop auth-user bound-jid)
                 (if (eof-object? chunk)
                 (begin
-                  (when bound-jid
-                    (unregister-session (c2s-context-registry ctx) bound-jid))
-                  (set! active-connections (- active-connections 1))
-                  (socket-close sock))
+                  (unless closed?
+                    (set! closed? #t)
+                    (when bound-jid
+                      (unregister-session (c2s-context-registry ctx) bound-jid))
+                    (set! active-connections (- active-connections 1))
+                    (bump! ctx 'xmpp_connections -1)
+                    (socket-close sock)))
                 (begin
                   (guard (e (else #f))
                     (feed! parser chunk))
                   (let process ()
                     (let ((stanza (next-stanza parser)))
                       (when stanza
+                        (bump! ctx 'xmpp_stanzas_total)
                         (let ((tag (car stanza)))
                           (cond
                             ((eq? tag 'auth)

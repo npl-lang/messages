@@ -11,4 +11,4 @@
     ((xmpp stream-features) "lib/xmpp/stream-features.sld")
     ((xmpp sasl)         "lib/xmpp/sasl.sld")
     ((xmpp bind)         "lib/xmpp/bind.sld"))
-  (tests "tests/xmlstream.scm" "tests/serializer.scm" "tests/jid.scm" "tests/stanza-errors.scm" "tests/features-sasl-bind.scm"))
+  (tests "tests/xmlstream.scm" "tests/serializer.scm" "tests/jid.scm" "tests/stanza-errors.scm" "tests/features-sasl-bind.scm" "tests/security.scm"))
