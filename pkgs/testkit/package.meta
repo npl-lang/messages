@@ -5,6 +5,7 @@
   (libraries
     ((testkit clock)    "lib/testkit/clock.sld")
     ((testkit db)       "lib/testkit/db.sld")
-    ((testkit fixtures) "lib/testkit/fixtures.sld"))
+    ((testkit fixtures)    "lib/testkit/fixtures.sld")
+    ((testkit xmpp-client) "lib/testkit/xmpp-client.sld"))
   (tests "tests/clock.scm" "tests/db.scm" "tests/baseline.scm" "tests/fixtures.scm")
   (dependencies (path "../storage")))

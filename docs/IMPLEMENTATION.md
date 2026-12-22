@@ -195,7 +195,10 @@
 - `lib/testkit/clock.sld` — `TESTED`：`real-now-ms`、`clock-now c`、`make-fake-clock [t]`、`fake-clock?`、`fake-clock-now/set!/advance!`。用例 `tests/clock.scm`：初始 1000；+250→1250；set 5000；real>0。
 - `lib/testkit/db.sld` — `TESTED`：`make-test-db`（内存 SQLite+迁移）、`with-test-db proc`。用例 `tests/db.scm`：health 真、版本 5、版本表 5 行。
 - `lib/testkit/fixtures.sld` — `BUILT`：`fixture-root`（参数）、`fixture-path name`、`fixture-string name`。用例 `tests/fixtures.scm` `TODO`。
-- 待补：`lib/testkit/fake-dns.sld`（`make-fake-resolver`）、`lib/testkit/fake-tls.sld`、`lib/testkit/xmpp-client.sld`、`tests/fixtures/*.xml`。
+- `lib/testkit/xmpp-client.sld` — `TESTED`（T-TEST-001）：脚本化客户端连接/流头/PLAIN 认证/bind/发收 stanza/关闭；实测 `sh scripts/test-xmpp-client.sh` 通过（TC-TEST-006/016）。
+- `tests/fixtures/{stream-valid.xml,stream-bad-dtd.xml,stanza-message.xml}` — `TESTED`（T-TEST-002）：`fixtures.sld` 防路径穿越，实测 `pkgs/testkit/tests/fixtures.scm`（TC-TEST-004/007/008/017/020）。
+- `tests/e2e/harness.sld` — `TESTED`（T-TEST-003）：起停 serve、临时端口/DSN、40×0.5s 就绪轮询、清理与 transcript；实测 `sh scripts/test-harness.sh`（TC-TEST-022）。
+- 待补：`lib/testkit/fake-dns.sld`、`lib/testkit/fake-tls.sld`（I2）。
 
 ---
 

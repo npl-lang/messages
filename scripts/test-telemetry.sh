@@ -5,6 +5,8 @@ cd "$(dirname "$0")/.."
 TMP="${TMPDIR:-/tmp}"
 PORT=${MESSAGES_XMPP_PORT:-52222}
 HTTP=${MESSAGES_HTTP_PORT:-18087}
+lsof -ti:"$PORT" 2>/dev/null | xargs kill -9 2>/dev/null || true
+lsof -ti:"$HTTP" 2>/dev/null | xargs kill -9 2>/dev/null || true
 DB="$TMP/messages-tele-$$.db"
 LOG="$TMP/messages-tele-$$.log"
 PY="$TMP/messages-tele-$$.py"
