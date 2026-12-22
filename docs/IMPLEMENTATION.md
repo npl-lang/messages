@@ -559,3 +559,34 @@
 > 根因记录：此前 `timeout 8 npl run messages serve 2>&1 | head -20` 使 ad-hoc 诊断命令挂 48 分钟——`timeout` 只杀 `npl` 包装进程，派生的 `npl-driver` 子进程 reparent 到 PID 1 且继承 stdout 管道，`head` 永远等不到 EOF；serve 是长驻进程，没有停止指令就一直跑。现在有正规指令与统一 helper，脚本侧不再出现该组合。
 >
 > 已知限制：c2s 组件的 drain 目前是占位（`#t`），**在途连接出站队列的真正排空**仍留 `T-ROOT-014`（I10 `drain!`）；停机时进程退出由 OS 关闭剩余 socket，端口与进程均无残留，但不保证在途 stanza 全部送达。
+
+---
+
+## 28. 通用 XMPP 客户端互通实测（I4 前置缺口盘点）
+
+### 28.1 `pkgs/xmpp/lib/xmpp/bind.sld` — `TESTED`（id 回显修复）
+- `bind-result` 增加可选 `id`，c2s 传入客户端 bind IQ 的 `id`。此前 bind 结果不带 `id`，通用客户端按 id 匹配 IQ 结果，会一直等不到 `session_start`。
+- 用例：`pkgs/xmpp/tests/features-sasl-bind.scm`（`TC-XMPP-047 id echoed`）；实测 `slixmpp 1.18.0` 完整握手到 `session_start`。
+
+### 28.2 实测结论（2026-12-22，slixmpp 1.18.0 + 自签证书 + STARTTLS）
+| 行为 | 结果 |
+| --- | --- |
+| 流头 → `<starttls><required/>` → `<proceed/>` → TLSv1.3 握手 → mechanisms(PLAIN) | ✅ 通过 |
+| `<auth mechanism='PLAIN'>` → `<success/>` → 新流头 → `<bind/>` → `<iq type='result' id=...><jid>` | ✅ 通过（`session_start`，boundjid 正确） |
+| 登录后 `get_roster()` | ❌ `<iq type='error'><feature-not-implemented/></iq>`（I3 `T-PRES-001` 未做） |
+| 初始 `<presence/>` | 服务端静默忽略，会话不断 |
+| 发消息给离线 JID | ✅ 回 `<error type='wait'><recipient-unavailable/></error>` |
+| 两个真实客户端并发登录并互发 | 一次成功、**多次复现超时**（并发/时序不稳定，见已知限制） |
+
+### 28.3 `scripts/xmpp-client-demo.sh` — 实验性
+- 两个 slixmpp 客户端经 STARTTLS 登录并互发消息；需 `python3 -m pip install slixmpp`，**不纳入 pr-gate**（外部依赖 + 并发不稳定）。
+- 用法：`sh scripts/xmpp-client-demo.sh`。
+
+### 28.4 已知限制（通向"通用客户端正式可用"的缺口）
+1. **SASL SCRAM-SHA-256(-PLUS)** 未实现（`T-XMPP-013/014`、`T-AUTH-010`；`scram_credentials` 表已建），Conversations 等客户端默认要求；`TC-X-001` 明确要求 STARTTLS + SCRAM-SHA-256 登录。
+2. **roster / 订阅状态机 / presence 广播** 未实现（I3 `T-PRES-*`），实测 `get_roster()` 报 `feature-not-implemented`。
+3. **XEP-0198 SM / Carbons / 完整 MAM** 未实现，`TC-X-005` 要求 Conversations 四项全通过。
+4. **RFC 顺序简化**：SASL/STARTTLS 后服务端提前发新流头 + features，而不是等客户端新流头；服务端流头带多余的 `to='localhost'`（硬编码）。slixmpp 实测能容忍，严格客户端可能拒绝。
+5. **自签证书**：通用客户端默认拒绝不受信证书，需要 CA/信任配置（运维项）。
+6. **并发登录不稳定**：两个客户端同时 `connect()` 时多次出现握手超时，需定位 c2s accept/异步 TLS 握手并发路径（`T-CONN-005` poll-set 接线时一并处理）。
+7. IQ result 未带 `from`/`to`；未知顶层 stanza 静默忽略；错误条件仅 8 个子集。

@@ -21,10 +21,15 @@
       ;; 取 full JID 的资源部分之前的 bare JID
       jid)
 
-    (define (bind-result full-jid)
-      (list 'iq (list '@ (list 'type "result"))
-            (list 'bind (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-bind"))
-                  (list 'jid full-jid))))
+    ;; 可选回显 bind IQ 的 id（RFC 6120 §7；通用客户端按 id 匹配 IQ 结果）。
+    (define (bind-result full-jid . maybe-id)
+      (let* ((id (if (pair? maybe-id) (car maybe-id) #f))
+             (attrs (if id
+                        (list (list 'type "result") (list 'id id))
+                        (list (list 'type "result")))))
+        (list 'iq (cons '@ attrs)
+              (list 'bind (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-bind"))
+                    (list 'jid full-jid)))))
 
     (define (bind-error policy)
       (if (string=? policy "reject")

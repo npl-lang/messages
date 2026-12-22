@@ -57,6 +57,9 @@
 ;; TC-XMPP-047 bind-result
 (let ((out (utf8->string (serialize-stanza (bind-result "alice@localhost/phone")))))
   (test-assert "TC-XMPP-047 jid" (string-contains out "alice@localhost/phone")))
+;; 通用客户端按 id 匹配 IQ 结果：bind-result 必须回显 id
+(let ((out (utf8->string (serialize-stanza (bind-result "alice@localhost/phone" "bind1")))))
+  (test-assert "TC-XMPP-047 id echoed" (string-contains out "id='bind1'")))
 
 ;; TC-XMPP-048 choose-resource 生成 UUID v7
 (let ((r (choose-resource)))

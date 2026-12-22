@@ -326,7 +326,8 @@
                                                                   (c2s-context-domain ctx)
                                                                   "/" res)))
                                         (register-session (c2s-context-registry ctx) full)
-                                        (send! out! (bind-result full))
+                                        (send! out! (bind-result full
+                                                      (attr-of-stanza stanza 'id)))
                                         (set! bound-jid full)
                                         ;; 上线投递离线消息（XEP-0203 延迟戳）
                                         (when (c2s-context-storage ctx)
