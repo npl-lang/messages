@@ -11,7 +11,15 @@ DB="$TMP/messages-tele-$$.db"
 LOG="$TMP/messages-tele-$$.log"
 PY="$TMP/messages-tele-$$.py"
 rm -f "$DB" "$LOG" "$PY"
-cleanup() { [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null || true; [ -n "${PID:-}" ] && wait "$PID" 2>/dev/null || true; rm -f "$DB" "$PY"; }
+cleanup() {
+  [ -n "${PID:-}" ] && pkill -P "$PID" 2>/dev/null || true
+  [ -n "${PID:-}" ] && kill "$PID" 2>/dev/null || true
+  [ -n "${PID:-}" ] && wait "$PID" 2>/dev/null || true
+  if command -v lsof >/dev/null 2>&1; then
+    for p in $(lsof -t -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do kill "$p" 2>/dev/null || true; done
+  fi
+  rm -f "$DB" "$PY"
+}
 trap cleanup EXIT INT TERM
 
 MESSAGES_DB_DSN="$DB" npl run messages admin add-user alice --password s3cret >/dev/null

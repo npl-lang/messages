@@ -388,7 +388,7 @@
   - 用例（`pkgs/connection/tests/transport.scm`，TC-CONN-001..003）：字节逐字节往返、close 后 read 返回 EOF；mock 与真实传输共用同一上层逻辑（接口可替换）；对端提前关闭/本地关闭后 write 抛 `transport-closed`。实测（2026-12-21）：`cd pkgs/connection && npl test` → `1 passed, 0 failed`；全量 `npl test --all` → 18 passed，无 `FAIL` 输出。
 - `lib/connection/wakeup.sld` — `TESTED`（T-CONN-014）：`make-wakeup`/`wakeup-attach!`/`wakeup-signal!`/`wakeup-close!`/`wakeup-wait!`，基于 poll-set+waker，单所有者约束（非所有者抛 single-owner）。实测：`npl test --all` 31 passed / 0 failed。
 - `lib/connection/state.sld` — `TESTED`（T-CONN-003）：`await-header→await-auth→await-bind→bound` 状态机，非认证阶段 stanza 拒绝，bound 后未知 stanza 回错误但不断链。实测：`npl test --all` 32 passed / 0 failed。
-- `lib/connection/c2s.sld` — `TESTED`（T-CONN-002）：`start-listener`/`handle-connection`，每连接一个所有者虚拟线程，完整流（流头→SASL PLAIN→bind→消息路由）；`make-c2s-context` 接收组装层传入的 `verify` 回调（接 `auth/account` 的 `verify-password`，不直接依赖 auth/storage）；空闲接收方通过出站队列轮询收到消息。实测：`sh scripts/two-user-demo.sh` → passed（真实进程 + 两客户端**双向**互发消息，逐条打印收发字节；含错误口令拒绝）。
+- `lib/connection/c2s.sld` — `TESTED`（T-CONN-002）：`start-listener`/`handle-connection`，每连接一个所有者虚拟线程，完整流（流头→SASL PLAIN→bind→消息路由）；`make-c2s-context` 接收组装层传入的 `verify` 回调（接 `auth/account` 的 `verify-password`，不直接依赖 auth/storage）；`feed-error`/`fail!`/`finish!` 把流错误、未认证 stanza、路由错误回执、`</stream:stream>` 关闭都转成字节级响应并统一收尾（TC-E2E-010/012/013/015）。实测：`sh scripts/two-user-demo.sh` → passed（真实进程 + 两客户端双向互发消息，逐条打印收发字节；含 SCN-I1-01..06 全部负例）。**已知限制**：空闲接收方仍靠 100ms 出站队列轮询，`(connection wakeup)` 未接入 c2s；未知/未支持 stanza 的 E 层回执（TC-CONN-055）尚未从 `(connection state)` 状态机接入 c2s，两项均留 I2 与 `T-CONN-005` 一并接线。
 - 用例：真实登录、STARTTLS 前后、队头阻塞回归、慢客户端断开、连接数上限。
 
 ## 15. `pkgs/s2s/` — `TODO`

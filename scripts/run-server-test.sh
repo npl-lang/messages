@@ -8,7 +8,12 @@ HOST=127.0.0.1
 LOG="${TMPDIR:-/private/var/folders/2c/99km9vvs33xdxhbl_8mjdcv00000gp/T/opencode}/messages-serve-test.log"
 BASE="http://$HOST:$PORT"
 
-cleanup() { kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true; }
+cleanup() {
+  kill "$PID" 2>/dev/null || true; wait "$PID" 2>/dev/null || true
+  if command -v lsof >/dev/null 2>&1; then
+    for p in $(lsof -t -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do kill "$p" 2>/dev/null || true; done
+  fi
+}
 trap cleanup EXIT INT TERM
 
 MESSAGES_HTTP_HOST="$HOST" \

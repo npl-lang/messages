@@ -65,13 +65,24 @@
                 (else (sh "sleep 0.5") (loop (+ i 1)))))))
 
     (define (harness-stop! h)
-      (when (harness-pid h)
-        (sh (string-append "kill " (number->string (harness-pid h)) " 2>/dev/null || true"))
-        (harness-pid-set! h #f))
-      (when (fs-exists? (harness-dsn h)) (fs-delete-file (harness-dsn h)))
-      (when (fs-exists? (string-append (harness-dsn h) ".pid"))
-        (fs-delete-file (string-append (harness-dsn h) ".pid")))
-      h)
+      (let ((pid (harness-pid h))
+            (xp (number->string (harness-xmpp-port h)))
+            (hp (number->string (harness-http-port h))))
+        (when pid
+          ;; npl run 会派生 npl-driver 子进程，先按父子关系清理
+          (sh (string-append "pkill -P " (number->string pid) " 2>/dev/null || true"))
+          (sh (string-append "kill " (number->string pid) " 2>/dev/null || true"))
+          (harness-pid-set! h #f))
+        ;; 子进程可能被 reparent 到 PID 1，按端口兜底清理，避免遗留占端口
+        (sh (string-append "for p in $(lsof -t -nP -iTCP:" xp
+                           " -sTCP:LISTEN 2>/dev/null); do kill $p 2>/dev/null || true; done"))
+        (sh (string-append "for p in $(lsof -t -nP -iTCP:" hp
+                           " -sTCP:LISTEN 2>/dev/null); do kill $p 2>/dev/null || true; done"))
+        (when (fs-exists? (harness-dsn h)) (fs-delete-file (harness-dsn h)))
+        (when (fs-exists? (harness-log h)) (fs-delete-file (harness-log h)))
+        (when (fs-exists? (string-append (harness-dsn h) ".pid"))
+          (fs-delete-file (string-append (harness-dsn h) ".pid")))
+        h))
 
     (define (make-transcript) '())
     (define (transcript-record! t line) (cons line t))

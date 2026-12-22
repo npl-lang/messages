@@ -1,6 +1,6 @@
 #!/bin/sh
-# T-E2E-001 / SCN-I1-01：两人互发消息演示（I1 MVP 退出门禁）。
-# 真实起 messages serve 进程 + 两个真实 TCP 客户端，逐条断言并打印收发字节。
+# T-E2E-001 / SCN-I1-01..06：两人互发消息演示 + I1 负例组（退出门禁）。
+# 真实起 messages serve 进程 + 真实 TCP 客户端，逐条断言并打印收发字节。
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -14,8 +14,18 @@ PYCLIENT="$TMP/messages-two-user-client-$$.py"
 rm -f "$DB" "$LOG" "$TRANSCRIPT"
 
 cleanup() {
-  [ -n "${SERVE_PID:-}" ] && kill "$SERVE_PID" 2>/dev/null || true
-  [ -n "${SERVE_PID:-}" ] && wait "$SERVE_PID" 2>/dev/null || true
+  if [ -n "${SERVE_PID:-}" ]; then
+    # npl run 会派生 npl-driver 子进程，且常被 reparent 到 PID 1；
+    # pkill -P 之外再按端口精确清理，避免遗留进程占端口/空转。
+    pkill -P "$SERVE_PID" 2>/dev/null || true
+    kill "$SERVE_PID" 2>/dev/null || true
+    wait "$SERVE_PID" 2>/dev/null || true
+  fi
+  if command -v lsof >/dev/null 2>&1; then
+    for p in $(lsof -t -nP -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null); do
+      kill "$p" 2>/dev/null || true
+    done
+  fi
   rm -f "$DB" "$LOG" "$PYCLIENT"
 }
 trap cleanup EXIT INT TERM
@@ -25,6 +35,13 @@ MESSAGES_DB_DSN="$DB" npl run messages admin add-user alice --password s3cret >/
 MESSAGES_DB_DSN="$DB" npl run messages admin add-user bob --password hunter2 >/dev/null
 
 echo "== 启动 serve =="
+# 端口必须先空闲：否则 healthz 可能由遗留进程应答，导致假通过。
+python3 - "$PORT" <<'PY'
+import socket, sys
+s = socket.socket(); s.settimeout(0.3)
+if s.connect_ex(('127.0.0.1', int(sys.argv[1]))) == 0:
+    print('FAIL 端口已被占用（遗留 serve）: ' + sys.argv[1]); sys.exit(1)
+PY
 MESSAGES_DOMAIN=localhost MESSAGES_XMPP_HOST=127.0.0.1 \
 MESSAGES_XMPP_PORT="$PORT" MESSAGES_HTTP_PORT="$HTTP" \
 MESSAGES_ALLOW_PLAINTEXT=1 MESSAGES_DB_DSN="$DB" \
@@ -43,7 +60,7 @@ done
 if [ "$i" -ge 40 ]; then echo "FAIL serve 未启动"; cat "$LOG"; exit 1; fi
 
 cat > "$PYCLIENT" <<PYEOF
-import socket, base64, sys
+import socket, base64, sys, time
 PORT = $PORT
 
 def show(label, data):
@@ -89,7 +106,30 @@ def bind(s):
     s.sendall(b"<iq type='set' id='bind1'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/></iq>")
     return recv_until(s, '<jid>')
 
-# --- TC-E2E-011：错误口令必须被拒绝 ---
+def expect_stream_error(label, payload, condition):
+    s, _ = connect()
+    s.sendall(payload)
+    s.settimeout(3)
+    buf = b''
+    try:
+        while b'</stream:stream>' not in buf:
+            d = s.recv(4096)
+            if not d: break
+            buf += d
+    except socket.timeout:
+        pass
+    out = buf.decode('utf-8', 'replace')
+    show('S->Cx ' + label, out)
+    assert '<stream:error>' in out and condition in out, label + ' expected ' + condition
+    assert '</stream:stream>' in out, label + ' expected stream close'
+    s.settimeout(2)
+    try:
+        assert s.recv(4096) == b'', label + ' connection should be closed'
+    except socket.timeout:
+        raise AssertionError(label + ' connection was not closed')
+    s.close()
+
+# --- SCN-I1-02 / TC-E2E-011：错误口令必须被拒绝 ---
 c, hc = connect()
 bad = auth(c, 'alice', 'wrong-password')
 show('C3->S auth (wrong password)', "<auth mechanism='PLAIN'>...</auth>")
@@ -120,15 +160,18 @@ show('S->C2 bind', jid_b)
 assert '<jid>' in jid_b, 'bob bind'
 assert jid_a != jid_b, 'TC-E2E-005 distinct full JIDs'
 
-# --- alice -> bob（bob 此后再未发送任何字节，空闲接收方） ---
+# --- alice -> bob（bob 此后再未发送任何字节，空闲接收方 / TC-CONN-053） ---
 a.sendall("<message to='bob@localhost' type='chat' id='m1'><body>hello bob</body></message>".encode())
 show('C1->S message id=m1', "<message to='bob@localhost' type='chat' id='m1'><body>hello bob</body></message>")
+t0 = time.time()
 got = recv_until(b, 'hello bob')
+latency = time.time() - t0
 show('S->C2 message id=m1', got)
 assert '<body>hello bob</body>' in got, 'TC-E2E-006 alice->bob'
 assert "id='m1'" in got, 'TC-E2E-006 id'
 assert "from='alice@localhost/" in got, 'TC-E2E-008 from rewritten to sender full JID'
 assert "to='bob@localhost/" in got, 'TC-E2E-008 to rewritten to recipient full JID'
+assert latency < 0.5, 'TC-CONN-053 idle receiver latency %.3fs' % latency
 
 # --- bob -> alice（真实回复，不是 alice 自环） ---
 b.sendall("<message to='alice@localhost' type='chat' id='m2'><body>hi alice</body></message>".encode())
@@ -147,14 +190,69 @@ got3 = recv_until(b, '你好')
 show('S->C2 message id=m3', got3)
 assert '你好，Bob 👋' in got3, 'TC-E2E-009 utf8 body'
 
-print('flow: alice -> bob -> alice (bytes asserted)')
+# --- SCN-I1-03 / TC-E2E-012：发往不存在/离线本地 JID ---
+a.sendall("<message to='carol@localhost' type='chat' id='m4'><body>anyone?</body></message>".encode())
+show('C1->S message id=m4', "<message to='carol@localhost' type='chat' id='m4'><body>anyone?</body></message>")
+err12 = recv_until(a, 'recipient-unavailable')
+show('S->C1 error id=m4', err12)
+assert '<error' in err12 and 'recipient-unavailable' in err12, 'TC-E2E-012 recipient-unavailable'
+assert "type='wait'" in err12, 'TC-E2E-012 error type wait'
+
+# --- SCN-I1-06 / TC-E2E-015：流关闭后重连，旧会话不残留 ---
+a.sendall(b'</stream:stream>')
+close_resp = recv_until(a, '</stream:stream>')
+show('S->C1 stream close', close_resp)
+assert '</stream:stream>' in close_resp, 'TC-E2E-015 stream close reply'
+a.close()
+a2, h3 = connect()
+assert '<success' in auth(a2, 'alice', 's3cret'), 'TC-E2E-015 reconnect auth'
+jid_a2 = bind(a2)
+show('S->C1 reconnect bind', jid_a2)
+assert '<jid>' in jid_a2 and jid_a2 != jid_a, 'TC-E2E-015 new full JID'
+b.sendall("<message to='alice@localhost' type='chat' id='m5'><body>after reconnect</body></message>".encode())
+show('C2->S message id=m5', "<message to='alice@localhost' type='chat' id='m5'><body>after reconnect</body></message>")
+got5 = recv_until(a2, 'after reconnect')
+show('S->C1 message id=m5', got5)
+assert '<body>after reconnect</body>' in got5, 'TC-E2E-015 only new session receives'
+assert "from='bob@localhost/" in got5, 'TC-E2E-015 from bob'
+a2.close()
+
+# --- SCN-I1-04 / TC-E2E-010：未认证先发 stanza ---
+expect_stream_error('unauthenticated stanza',
+                    b"<message to='bob@localhost'><body>early</body></message>",
+                    'not-authorized')
+
+# --- SCN-I1-05 / TC-E2E-013：四类畸形输入，断开且服务存活 ---
+expect_stream_error('DTD', b'<!DOCTYPE x>', 'dtd-forbidden')
+expect_stream_error('depth 33', b'<a>' * 33 + b'</a>' * 33, 'depth-limit')
+expect_stream_error('oversize stanza',
+                    b'<message><body>' + b'x' * 65536 + b'</body></message>',
+                    'stanza-too-large')
+expect_stream_error('invalid utf8', b'\xff', 'invalid-utf8')
+
+# 服务仍存活：新连接能完成认证
+probe, _ = connect()
+assert '<success' in auth(probe, 'bob', 'hunter2'), 'TC-E2E-013 service alive after attacks'
+probe.close()
+
+print('flow: alice -> bob -> alice + 6 negative scenarios (bytes asserted)')
 PYEOF
 
 if ! python3 "$PYCLIENT" > "$TRANSCRIPT" 2>&1; then
   cat "$TRANSCRIPT"
-  echo "FAIL 两用户收发断言未通过"
+  echo "FAIL 两用户收发/负例断言未通过"
   cat "$LOG"
   exit 1
 fi
 cat "$TRANSCRIPT"
+
+# --- TC-E2E-014：日志脱敏与 c2s 指标 ---
+if grep -qE 'hello bob|hi alice|s3cret|hunter2|after reconnect' "$LOG"; then
+  echo "FAIL TC-E2E-014 日志中出现消息正文或口令"; exit 1
+fi
+METRICS=$(curl -sf "http://127.0.0.1:$HTTP/metrics")
+echo "$METRICS" | grep -q 'xmpp_connections' || { echo "FAIL 缺少 xmpp_connections"; exit 1; }
+echo "$METRICS" | grep -q 'xmpp_stanzas_total' || { echo "FAIL 缺少 xmpp_stanzas_total"; exit 1; }
+echo "TC-E2E-014 log/metrics asserted"
+
 echo "two-user demo passed"
