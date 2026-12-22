@@ -13,8 +13,8 @@
 | RFC 6120 流错误条件全表 | planned | I2 | T-XMPP-010 | TC-XMPP-063..066 | — |
 | STARTTLS（c2s 5222，RFC 7590） | done | I2 | T-CONN-004, T-CONN-009, T-ENC-003 | TC-CONN-021..029, TC-CONN-040, TC-ENC-008..011（scripts/tls-login-demo.sh, pkgs/connection/tests/tls.scm） | `(npl tls)` 异步会话 + poll-set/waker；成功后 `reset-parser!` |
 | SASL PLAIN（仅 I1 loopback 偏离） | done | I1→I2 移除 | T-XMPP-007, T-CONN-009 | TC-XMPP-040..046, TC-CONN-040（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | **I1 偏离**：仅 `xmpp-host=127.0.0.1` 且 `allow-plaintext=#t`；I2 由 `T-CONN-009` 移除 |
-| SASL SCRAM-SHA-256(-PLUS) | planned | I2 | T-XMPP-013, T-XMPP-014, T-AUTH-010 | TC-XMPP-070..078, TC-AUTH-027..030 | — |
-| SASL SCRAM-SHA-1(-PLUS) | planned | I2 | T-XMPP-013, T-XMPP-014 | TC-XMPP-070..078 | — |
+| SASL SCRAM-SHA-256(-PLUS) | wip | I2 | T-XMPP-013, T-XMPP-014, T-AUTH-010 | TC-XMPP-070..078, TC-AUTH-027..030 | pkgs/auth/tests/scram-store.scm（T-AUTH-010 向量与惰性派生已过；机制广播与握手待 T-XMPP-013/014） |
+| SASL SCRAM-SHA-1(-PLUS) | wip | I2 | T-XMPP-013, T-XMPP-014 | TC-XMPP-070..078 | — |
 | SASL EXTERNAL | planned | I5 | T-S2S-005, T-AUTH-011 | TC-S2S-018..020 | — |
 | 通道绑定 RFC 5929/9266 | planned | I2 | T-ENC-004 | TC-ENC-012..015 | `tls-server-end-point`/`exporter` 与 SCRAM-PLUS `c=` 一致 |
 | 资源绑定 / stream features（I1 阶段） | done | I1 | T-XMPP-006, T-XMPP-008 | TC-XMPP-036..039, TC-XMPP-047..052（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | pre-tls/post-sasl/post-bind 三阶段；UUID v7 资源、reject/override 策略 |

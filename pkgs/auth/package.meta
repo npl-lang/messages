@@ -3,7 +3,8 @@
   (name auth)
   (version "0.1.0")
   (libraries
-    ((auth argon2)  "lib/auth/argon2.sld")
-    ((auth account) "lib/auth/account.sld"))
-  (tests "tests/argon2.scm" "tests/account.scm")
+    ((auth argon2)      "lib/auth/argon2.sld")
+    ((auth account)     "lib/auth/account.sld")
+    ((auth scram-store) "lib/auth/scram-store.sld"))
+  (tests "tests/argon2.scm" "tests/account.scm" "tests/scram-store.scm")
   (dependencies (path "../storage")))
