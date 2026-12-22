@@ -23,16 +23,30 @@
         (map (lambda (e) (if (eq? (car e) name) entry e))
              (%metrics-entries reg))))
 
+    (define (valid-metric-name? name)
+      (and (symbol? name)
+           (let ((s (symbol->string name)))
+             (and (> (string-length s) 0)
+                  (let loop ((i 0))
+                    (cond ((= i (string-length s)) #t)
+                          ((or (char=? (string-ref s i) #\newline)
+                               (char=? (string-ref s i) #\")
+                               (char=? (string-ref s i) #\space))
+                           #f)
+                          (else (loop (+ i 1)))))))))
+
     (define (metric-register! reg name type help)
+      (unless (valid-metric-name? name)
+        (error "invalid metric name" name))
+      (when (find-entry reg name)
+        (error "metric already registered" name))
       (unless (or (eq? type 'counter) (eq? type 'gauge))
         (error "metric-register!: type must be 'counter or 'gauge" type))
-      (if (find-entry reg name)
-          reg
-          (begin
+      (begin
             (%metrics-entries-set!
               reg
               (cons (list name type help 0) (%metrics-entries reg)))
-            reg)))
+            reg))
 
     (define (metric-inc! reg name . maybe-amount)
       (let* ((amount (if (null? maybe-amount) 1 (car maybe-amount)))

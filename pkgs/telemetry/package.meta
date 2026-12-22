@@ -6,4 +6,4 @@
     ((telemetry metrics) "lib/telemetry/metrics.sld")
     ((telemetry health)  "lib/telemetry/health.sld")
     ((telemetry log)     "lib/telemetry/log.sld"))
-  (tests "tests/metrics.scm" "tests/health.scm"))
+  (tests "tests/metrics.scm" "tests/health.scm" "tests/baseline.scm"))

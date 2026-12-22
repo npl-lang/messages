@@ -9,19 +9,19 @@
 
 | 规范 / 特性 | 状态 | 目标迭代 | 任务 | 用例 | 备注 |
 | --- | --- | --- | --- | --- | --- |
-| RFC 6120 流 / XML / stanza / 错误 | planned | I1 | T-XMPP-001..005, T-CONN-003 | TC-XMPP-001..039, TC-CONN-013..020 | 增量 tokenizer；禁 DTD/注释/PI；64 KiB/深度 32/属性 64/UTF-8 校验 |
+| RFC 6120 流 / XML / stanza / 错误 | done | I1 | T-XMPP-001..005, T-CONN-003 | TC-XMPP-001..039, TC-CONN-013..020（pkgs/xmpp/tests/xmlstream.scm, pkgs/xmpp/tests/stanza-errors.scm, pkgs/connection/tests/state.scm） | 增量 tokenizer；禁 DTD/注释/PI；64 KiB/深度 32/属性 64/UTF-8 校验 |
 | RFC 6120 流错误条件全表 | planned | I2 | T-XMPP-010 | TC-XMPP-063..066 | — |
 | STARTTLS（c2s 5222，RFC 7590） | planned | I2 | T-CONN-004, T-CONN-009, T-ENC-003 | TC-CONN-021..029, TC-CONN-040, TC-ENC-008..011 | `(npl tls)` 异步会话 + poll-set/waker；成功后 `reset-parser!` |
-| SASL PLAIN（仅 I1 loopback 偏离） | planned | I1→I2 移除 | T-XMPP-007, T-CONN-009 | TC-XMPP-040..046, TC-CONN-040 | **I1 偏离**：仅 `xmpp-host=127.0.0.1` 且 `allow-plaintext=#t`；I2 由 `T-CONN-009` 移除 |
+| SASL PLAIN（仅 I1 loopback 偏离） | done | I1→I2 移除 | T-XMPP-007, T-CONN-009 | TC-XMPP-040..046, TC-CONN-040（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | **I1 偏离**：仅 `xmpp-host=127.0.0.1` 且 `allow-plaintext=#t`；I2 由 `T-CONN-009` 移除 |
 | SASL SCRAM-SHA-256(-PLUS) | planned | I2 | T-XMPP-013, T-XMPP-014, T-AUTH-010 | TC-XMPP-070..078, TC-AUTH-027..030 | — |
 | SASL SCRAM-SHA-1(-PLUS) | planned | I2 | T-XMPP-013, T-XMPP-014 | TC-XMPP-070..078 | — |
 | SASL EXTERNAL | planned | I5 | T-S2S-005, T-AUTH-011 | TC-S2S-018..020 | — |
 | 通道绑定 RFC 5929/9266 | planned | I2 | T-ENC-004 | TC-ENC-012..015 | `tls-server-end-point`/`exporter` 与 SCRAM-PLUS `c=` 一致 |
-| 资源绑定 / stream features（I1 阶段） | planned | I1 | T-XMPP-006, T-XMPP-008 | TC-XMPP-036..039, TC-XMPP-047..052 | pre-tls/post-sasl/post-bind 三阶段；UUID v7 资源、reject/override 策略 |
+| 资源绑定 / stream features（I1 阶段） | done | I1 | T-XMPP-006, T-XMPP-008 | TC-XMPP-036..039, TC-XMPP-047..052（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | pre-tls/post-sasl/post-bind 三阶段；UUID v7 资源、reject/override 策略 |
 | stream features 完整（post-tls / post-bind 扩展） | planned | I2 | T-XMPP-012 | TC-XMPP-069 | TLS 后不再广播 STARTTLS；post-bind 含 SM/Carbons/disco |
-| RFC 7622 JID（I1 子集：ASCII 大小写归一） | planned | I1 | T-XMPP-003 | TC-XMPP-018..023 | I1 只做 ASCII 归一与基本字符校验；PRECIS/IDNA 全量见下一行 |
+| RFC 7622 JID（I1 子集：ASCII 大小写归一） | done | I1 | T-XMPP-003 | TC-XMPP-018..023（pkgs/xmpp/tests/jid.scm） | I1 只做 ASCII 归一与基本字符校验；PRECIS/IDNA 全量见下一行 |
 | RFC 7622 JID PRECIS/IDNA 全量 | planned | I2 | T-XMPP-009 | TC-XMPP-053..062 | `(npl precis)` UsernameCaseMapped/OpaqueString + `(npl idna)` UTS#46 非过渡 |
-| RFC 6121 本地消息路由 | planned | I1 | T-MSG-001 | TC-MSG-001..010 | bare/full 在线投递、from 强制改写、to 重写、离线返回 recipient-unavailable |
+| RFC 6121 本地消息路由 | done | I1 | T-MSG-001 | TC-MSG-001..010（pkgs/messaging/tests/router.scm, scripts/two-user-demo.sh） | bare/full 在线投递、from 强制改写、to 重写、离线返回 recipient-unavailable |
 | RFC 6121 roster / presence / 订阅状态机 | planned | I2–I3 | T-MSG-002, T-MSG-003, T-PRES-001..004 | TC-MSG-011..019, TC-PRES-001..021 | 多资源优先级与 IQ/presence 分支在 I2；roster 与订阅状态机在 I3 |
 | XEP-0198 Stream Management | planned | I3 | T-XMPP-016, T-SESS-004 | TC-XMPP-080..086, TC-SESS-015..018 | — |
 | XEP-0313 MAM / XEP-0059 RSM | planned | I2 | T-XEP-020, T-XEP-021, T-MSG-005 | TC-XEP-029..035, TC-MSG-027..035 | RSM 已从 I3 提前到 I2（MAM 分页依赖它） |

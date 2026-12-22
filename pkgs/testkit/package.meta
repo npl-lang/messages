@@ -6,6 +6,5 @@
     ((testkit clock)    "lib/testkit/clock.sld")
     ((testkit db)       "lib/testkit/db.sld")
     ((testkit fixtures) "lib/testkit/fixtures.sld"))
-  (tests "tests/clock.scm" "tests/db.scm")
-  (dependencies
-    (path "../storage")))
+  (tests "tests/clock.scm" "tests/db.scm" "tests/baseline.scm")
+  (dependencies (path "../storage")))
