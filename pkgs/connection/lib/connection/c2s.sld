@@ -24,9 +24,11 @@
           (xmpp stream-features)
           (xmpp sasl)
           (xmpp scram)
+          (encryption channel-binding)
+          (npl fs)
           (npl crypto)
           (xmpp bind)
-          (xmpp errors)
+          (rename (xmpp errors) (stream-error errors-stream-error))
           (session registry)
           (session outbound)
           (messaging router)
@@ -87,9 +89,9 @@
     (define (send! out! sxml)
       (out! (serialize-stanza sxml)))
 
-    (define (send-header! out! domain stream-id)
+    (define (send-header! out! to domain stream-id)
       (out! (string->utf8
-              (string-append "<?xml version='1.0'?><stream:stream to='localhost' from='"
+              (string-append "<?xml version='1.0'?><stream:stream to='" to "' from='"
                              domain "' id='" stream-id
                              "' version='1.0' xmlns='jabber:client' "
                              "xmlns:stream='http://etherx.jabber.org/streams'>"))))
@@ -112,8 +114,18 @@
 
     ;; 阶段 features：有 TLS 配置时 pre-tls 广播 STARTTLS(required)；
     ;; STARTTLS 后广播 mechanisms；无 TLS 配置时沿用 I1 明文 PLAIN。
-    (define (sasl-features ctx)
-      (list 'stream:features (advertise-sasl (c2s-context-sasl ctx))))
+    (define (filter pred xs)
+      (let loop ((ys xs) (acc '()))
+        (cond ((null? ys) (reverse acc))
+              ((pred (car ys)) (loop (cdr ys) (cons (car ys) acc)))
+              (else (loop (cdr ys) acc)))))
+
+    (define (sasl-features ctx . maybe-cb)
+      (let ((cb (if (null? maybe-cb) #f (car maybe-cb)))
+            (base (filter (lambda (p) (not (eq? (car p) 'channel-binding)))
+                          (c2s-context-sasl ctx))))
+        (list 'stream:features
+              (advertise-sasl (append base (list (cons 'channel-binding cb)))))))
 
     (define (starttls-features)
       (list 'stream:features
@@ -121,12 +133,13 @@
                   (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-tls"))
                   (list 'required))))
 
-    (define (features-of ctx phase)
-      (cond ((and (eq? phase 'pre-tls) (c2s-context-tls-config ctx))
-             (starttls-features))
-            ((eq? phase 'post-tls) (sasl-features ctx))
-            ((eq? phase 'pre-tls) (sasl-features ctx))
-            (else (features-for ctx phase))))
+    (define (features-of ctx phase . maybe-cb)
+      (let ((cb (if (null? maybe-cb) #f (car maybe-cb))))
+        (cond ((and (eq? phase 'pre-tls) (c2s-context-tls-config ctx))
+               (starttls-features))
+              ((eq? phase 'post-tls) (sasl-features ctx cb))
+              ((eq? phase 'pre-tls) (sasl-features ctx #f))
+              (else (features-for ctx phase)))))
 
     ;; 从 PLAIN base64 解码出用户名（\0user\0pass）
     (define (plain-user data)
@@ -222,8 +235,10 @@
             (scram-srv #f)
             (scram-mech #f)
             (scram-user #f)
-            (phase 'pre-tls)
-            (seen-opens 0))
+            (phase 'await-initial-header)
+            (seen-opens 0)
+            (cb-spec #f)
+            (client-to #f))
         ;; 统一写出：TLS 握手后切到加密通道（单所有者）
         (define (out! bv)
           (if tls-sess
@@ -270,8 +285,12 @@
                 (when parsed
                   (let* ((user (kv-symbol parsed 'user))
                          (nonce (kv-symbol parsed 'nonce))
+                         (base-mech (if (string-suffix? "-PLUS" mech)
+                                        (substring mech 0 (- (string-length mech) 5))
+                                        mech))
                          (verifier (and vp (guard (e (else #f))
-                                             ((cdr vp) mech (c2s-context-domain ctx) user))))
+                                             ((cdr vp) base-mech
+                                              (c2s-context-domain ctx) user))))
                          (salt (and verifier (row-ref verifier "salt")))
                          (iters (and verifier (row-ref verifier "iterations")))
                          (stored (and verifier (row-ref verifier "stored_key")))
@@ -281,9 +300,16 @@
                       (set! scram-user user)
                       (set! scram-srv
                         (make-scram-server mech stored skey salt iters
-                          (base64-encode (crypto-random-bytes 18)))))))))))
+                          (base64-encode (crypto-random-bytes 18))
+                          (and (string-suffix? "-PLUS" mech) cb-spec))))))))))
 
         ;; 流错误：发送 <stream:error> + </stream:stream> 后断开。
+        ;; 解析器内部条件（dtd-forbidden/depth-limit/invalid-utf8 等）原样回显，
+        ;; 不经过 RFC 6120 条件归一（RFC 6120 §4.9.4 允许应用特定条件）。
+        (define (stream-error condition)
+          (list 'stream:error
+                (list condition
+                      (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-streams")))))
         (define (fail! jid condition)
           (guard (e (else #f)) (send! out! (stream-error condition)))
           (guard (e (else #f)) (send-stream-close! out!))
@@ -309,20 +335,23 @@
                             (delay-stamp (row-ref r "ts")))))
               rows)
             (respond! (mam-fin-xml qid (length rows) #t))))
-        ;; 服务器先发流头 + 阶段 features
-        (let ((id (uuid->string (uuid-v7))))
-          (send-header! out! (c2s-context-domain ctx) id)
-          (send! out! (features-of ctx 'pre-tls)))
+        ;; RFC 6120：等客户端流头后回服务端流头（to 回显客户端目标域）+ features。
+        (set! seen-opens (stream-open-count parser))
         (let loop ((auth-user #f) (bound-jid #f))
           (unless finished?
-            ;; RFC 6120：STARTTLS/SASL 成功后等客户端新流头，再回服务端流头与 features。
-            (when (and (or (eq? phase 'await-tls-header)
+            ;; RFC 6120：初始 / STARTTLS / SASL 后等客户端流头，再回服务端流头与 features。
+            (when (and (or (eq? phase 'await-initial-header)
+                           (eq? phase 'await-tls-header)
                            (eq? phase 'await-sasl-header))
                        (> (stream-open-count parser) seen-opens))
-              (send-header! out! (c2s-context-domain ctx)
+              (set! client-to (or (stream-to parser) (c2s-context-domain ctx)))
+              (send-header! out! client-to (c2s-context-domain ctx)
                             (uuid->string (uuid-v7)))
-              (send! out! (features-of ctx (if (eq? phase 'await-tls-header)
-                                               'post-tls 'post-sasl)))
+              (send! out! (features-of ctx
+                                       (cond ((eq? phase 'await-initial-header) 'pre-tls)
+                                             ((eq? phase 'await-tls-header) 'post-tls)
+                                             (else 'post-sasl))
+                                       cb-spec))
               (set! phase 'ready))
             ;; 排空出站队列（空闲接收方也能收到其它连接投递的消息）
             (when bound-jid
@@ -368,6 +397,16 @@
                                                  (lambda () (read-chunk sock)))))
                                            (socket-timeout-set! sock 100)
                                            (set! tls-sess sess)
+                                           (let ((cert-file
+                                                   (let ((p (assq 'tls-cert-file
+                                                                  (c2s-context-sasl ctx))))
+                                                     (and p (cdr p)))))
+                                             (set! cb-spec
+                                               (guard (e (else #f))
+                                                 (and cert-file
+                                                   (cons 'tls-server-end-point
+                                                     (server-end-point-from-pem
+                                                       (read-file-bytevector cert-file)))))))
                                            (reset-parser! parser)
                                            (set! seen-opens (stream-open-count parser))
                                            (set! phase 'await-tls-header)))))

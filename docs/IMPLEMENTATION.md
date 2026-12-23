@@ -374,7 +374,7 @@
 | `lib/encryption/master-key.sld` | `load-master-key`/`rotate-master-key!` | env/0600 文件、轮换 |
 | `lib/encryption/envelope.sld` | `seal`/`unseal` | 篡改拒绝、轮换兼容 |
 | `lib/encryption/tls-policy.sld` | `min-version`/`cipher-policy`/`reload-certs!` | 低版本拒绝 |
-| `lib/encryption/channel-binding.sld` — `TESTED`（T-ENC-004） | `server-end-point`/`exporter`/`tls-session-cb`/`scram-plus-cbind`/`cbind-matches?` | `pkgs/encryption/tests/channel-binding.scm`（TC-ENC-012..015：SHA-256 DER 哈希、真实 TLS 会话 exporter 与 `(npl tls)` 一致、`c=` 向量、伪造 CB 拒绝） |
+| `lib/encryption/channel-binding.sld` — `TESTED`（T-ENC-004） | `server-end-point`/`server-end-point-from-pem`/`exporter`/`tls-session-cb`/`scram-plus-cbind`/`cbind-matches?` | `pkgs/encryption/tests/channel-binding.scm`（TC-ENC-012..015）、`scripts/tls-login-demo.sh`（TLS 1.2 SCRAM-SHA-256-PLUS / `tls-server-end-point` 实连） |
 | `lib/encryption/omemo.sld` | `store-device-list`/`route-bundle` | 不解密、仅路由 |
 | `tests/envelope.scm` | — | 加解密往返 |
 
@@ -522,6 +522,7 @@
 - `features-of` 按阶段广播：有 TLS 配置时 `pre-tls` 广播 `<starttls><required/></starttls>`；`<starttls/>` → `<proceed/>` → 异步 TLS 握手 → `reset-parser!` → 新流头 + mechanisms；TLS 建立前直接 SASL 回 `policy-violation`（T-CONN-009 / TC-CONN-040）。
 - `out!`/`in!` 抽象在握手后切换到加解密通道；`respond!` 统一 SXML/字符串响应；`handle-mam!` 处理 `urn:xmpp:mam:2` 查询。
 - **SCRAM + RFC 流顺序（本轮）**：`sasl-features` 走 `(xmpp sasl)` 优先级广播；`<auth>`/`<response>` 经 `(xmpp scram)` 有状态步骤机完成 SCRAM-SHA-256/SHA-1，`<challenge>`/`<success v=...>` 按 RFC 6120 以 base64 承载；STARTTLS/SASL 成功后 `reset-parser!` 并等客户端新流头（`stream-open-count`）再回服务端流头与 features；PLAIN 成功时惰性补生成 SCRAM 验证子，`admin add-user` 同时预生成两个机制的验证子。
+- **SCRAM-PLUS 与流头回显（本轮）**：服务端由自身证书 PEM 计算 `tls-server-end-point` SHA-256(DER)，TLS 后广播 `SCRAM-SHA-256-PLUS`/`SCRAM-SHA-1-PLUS`；`(xmpp scram)` 校验 `gs2-header`/`c=` 并逐字节验证 `v=`；初始流头在客户端流头之后发出并回显客户端 `to`（不再硬编码 `localhost`）。`tls-login-demo.sh` 新增 TLS 1.2 标准库 PLUS 客户端实连（TC-XMPP-078 / TC-ENC-015）。
 - **并发登录修复**：`(npl tls)` 异步引擎握手状态非跨虚拟线程并发安全，c2s 以 `with-tls-handshake!` 串行化握手，slixmpp 双客户端 3/3 稳定登录与互发。
 - 用例：`scripts/tls-login-demo.sh`（明文拒绝、TLS 登录、加密互发）、`scripts/offline-mam-demo.sh`、`scripts/iq-features-demo.sh`。
 
@@ -587,10 +588,10 @@
 - 用法：`sh scripts/xmpp-client-demo.sh`。
 
 ### 28.4 已知限制（通向"通用客户端正式可用"的缺口，2026-12-23 更新）
-1. ✅ **SASL SCRAM-SHA-256/SHA-1** 已落地（T-AUTH-010/011、T-XMPP-013/014、T-ENC-004）：RFC 5802/7677 向量、ServerSignature `v=` 校验、惰性派生与 `admin add-user` 预生成；`-PLUS` 的 CB 协商（TLS 1.3 下 slixmpp 回退非 PLUS）待补服务端广播。
+1. ✅ **SASL SCRAM-SHA-256/SHA-1(-PLUS)** 已落地（T-AUTH-010/011、T-XMPP-013/014、T-ENC-004）：RFC 5802/7677 向量、ServerSignature `v=` 校验、`tls-server-end-point` CB 协商与伪造拒绝、惰性派生与 `admin add-user` 预生成；`tls-exporter` 类型已支持 U 层，TLS 1.3 下 slixmpp 回退非 PLUS。
 2. **roster / 订阅状态机 / presence 广播** 未实现（I3 `T-PRES-*`），实测 `get_roster()` 报 `feature-not-implemented`。
 3. **XEP-0198 SM / Carbons / 完整 MAM** 未实现，`TC-X-005` 要求 Conversations 四项全通过。
-4. **RFC 顺序** 已修正：STARTTLS/SASL 后等客户端新流头再回 features；仍余服务端流头 `to='localhost'` 硬编码（应回显客户端 `to`）。
+4. ✅ **RFC 顺序与流头 `to`** 已修正：初始/STARTTLS/SASL 后均等客户端新流头再回 features，服务端流头回显客户端 `to`。
 5. **自签证书**：通用客户端默认拒绝不受信证书，需要 CA/信任配置（运维项）。
 6. ✅ **并发登录** 已修复：串行化 `(npl tls)` 握手（`with-tls-handshake!`），`scripts/xmpp-client-demo.sh` 连续 3/3 双客户端登录并互发成功。
 7. IQ result 未带 `from`/`to`；未知顶层 stanza 静默忽略；错误条件仅 8 个子集。

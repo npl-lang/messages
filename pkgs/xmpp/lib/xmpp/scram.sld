@@ -6,7 +6,8 @@
           scram-client-first scram-server-first scram-client-final
           scram-server-final verify-stored-key
           scram-hash-of scram-server-step make-scram-server
-          scram-first-bare scram-parse-first scram-client-proof)
+          scram-first-bare scram-parse-first scram-client-proof
+          cbind-expr cbind-gs2)
   (import (scheme base)
           (scheme cxr)
           (npl crypto)
@@ -92,6 +93,32 @@
         (error "proof length mismatch"))
       (bytevector-xor a b))
 
+    ;; cbind 可为 bytevector（默认 tls-server-end-point）或 (type . bytevector)，
+    ;; type ∈ {tls-server-end-point, tls-exporter}（RFC 5929 / RFC 9266）。
+    (define (cbind-type cbind)
+      (cond ((pair? cbind) (car cbind))
+            ((bytevector? cbind) 'tls-server-end-point)
+            (else #f)))
+
+    (define (cbind-bytes cbind)
+      (if (pair? cbind) (cdr cbind) cbind))
+
+    (define (cbind-gs2 cbind)
+      (case (cbind-type cbind)
+        ((tls-exporter) "p=tls-exporter,,")
+        (else "p=tls-server-end-point,,")))
+
+    (define (cbind-data cbind)
+      (case (cbind-type cbind)
+        ((tls-exporter)
+         (string-append "tls-exporter=" (base64-encode (cbind-bytes cbind))))
+        (else
+         (string-append "ssl-server-end-point="
+                        (base64-encode (cbind-bytes cbind))))))
+
+    (define (cbind-expr cbind)
+      (string-append (cbind-gs2 cbind) (cbind-data cbind)))
+
     ;; ---- client-first ----
     ;; 返回 (values client-first-message-bare client-first-message)
     (define (scram-client-first user nonce . maybe-gs2)
@@ -158,8 +185,7 @@
                            (base64-encode
                              (string->utf8
                                (if cbind-bv
-                                   (string-append "n,,ssl-server-end-point="
-                                                  (base64-encode cbind-bv))
+                                   (cbind-expr cbind-bv)
                                    "n,,")))))
              (nonce (or (server-first-nonce server-first)
                         (error "missing nonce in server-first")))
@@ -196,7 +222,7 @@
     (define (gs2-ok? gs2 cbind-bv plus?)
       (cond ((not gs2) #f)
             ((and plus? cbind-bv)
-             (string=? gs2 "n,,"))
+             (string=? gs2 (cbind-gs2 cbind-bv)))
             ((and plus? (not cbind-bv))
              (string=? gs2 "y,,"))
             ((not plus?)
@@ -277,9 +303,9 @@
                     (cb-plain (and cb (utf8->string (base64-decode cb))))
                     (cb-ok (if cbind-expected
                                (and cb-plain
-                                    (string=? cb-plain
-                                      (string-append "n,,ssl-server-end-point="
-                                                   (base64-encode cbind-expected))))
+                                    (crypto-constant-time=?
+                                      (string->utf8 cb-plain)
+                                      (string->utf8 (cbind-expr cbind-expected))))
                                (and cb-plain
                                     (or (string=? cb-plain "n,,")
                                         (string=? cb-plain "y,,")))))

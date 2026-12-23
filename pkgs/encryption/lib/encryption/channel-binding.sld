@@ -1,7 +1,7 @@
 (define-library (encryption channel-binding)
   ;; TLS 通道绑定（T-ENC-004 / RFC 5929 / RFC 5802 §6）：
   ;; tls-server-end-point 与 tls-exporter，以及 SCRAM-PLUS 的 c= 构造。
-  (export server-end-point exporter tls-session-cb
+  (export server-end-point server-end-point-from-pem exporter tls-session-cb
           scram-plus-cbind cbind-matches?)
   (import (scheme base)
           (npl crypto)
@@ -11,6 +11,37 @@
     ;; server-end-point : cert-der -> SHA-256 bytevector（RFC 5929 常见情形）
     (define (server-end-point cert-der)
       (crypto-digest 'sha256 cert-der))
+
+    ;; server-end-point-from-pem : cert-pem (bytevector|string) -> SHA-256(DER)
+    ;; RFC 5929 / RFC 9266：服务端用自身证书的 DER 哈希（而非对端证书）。
+    (define (server-end-point-from-pem pem)
+      (let* ((s (if (bytevector? pem) (utf8->string pem) pem))
+             (b (substr-index s "-----BEGIN CERTIFICATE-----"))
+             (e (substr-index s "-----END CERTIFICATE-----")))
+        (unless (and b e (> e b))
+          (error "server-end-point-from-pem: invalid PEM"))
+        (let* ((body (substring s (+ b 27) e))
+               (clean (string-filter
+                        (lambda (c) (not (or (char=? c #\newline)
+                                             (char=? c #\return)
+                                             (char=? c #\space))))
+                        body)))
+          (server-end-point (base64-decode clean)))))
+
+    (define (substr-index hay needle)
+      (let ((n (string-length needle)) (len (string-length hay)))
+        (let loop ((i 0))
+          (cond ((> i (- len n)) #f)
+                ((string=? (substring hay i (+ i n)) needle) i)
+                (else (loop (+ i 1)))))))
+
+    (define (string-filter pred s)
+      (let ((n (string-length s)))
+        (let loop ((i 0) (acc '()))
+          (if (= i n)
+              (apply string-append (reverse acc))
+              (let ((c (string-ref s i)))
+                (loop (+ i 1) (cons (if (pred c) (string c) "") acc)))))))
 
     ;; exporter : tls-session -> 32 字节 tls-exporter CB
     (define (exporter sess)

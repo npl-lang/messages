@@ -79,6 +79,10 @@ HOST = '127.0.0.1'
 CTX = ssl.create_default_context()
 CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
+CTX12 = ssl.create_default_context()
+CTX12.check_hostname = False
+CTX12.verify_mode = ssl.CERT_NONE
+CTX12.maximum_version = ssl.TLSVersion.TLSv1_2
 
 def show(label, data): print(label + ': ' + data.strip())
 
@@ -101,11 +105,11 @@ def connect():
     assert '<starttls' in h and '<required' in h, 'TC-CONN-021 STARTTLS required advertised'
     return s, h
 
-def starttls(s):
+def starttls(s, ctx=CTX):
     s.sendall(b"<starttls xmlns='urn:ietf:params:xml:ns:xmpp-tls'/>")
     p = recv_until(s, '<proceed')
     assert '<proceed' in p, 'TC-CONN-021 proceed'
-    t = CTX.wrap_socket(s, server_hostname='localhost')
+    t = ctx.wrap_socket(s, server_hostname='localhost')
     # RFC 6120：TLS 握手后客户端先发新流头，服务端再回新流头 + features。
     t.sendall(b"<?xml version='1.0'?><stream:stream to='localhost' version='1.0' xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams'>")
     return t, recv_until(t, '<stream:features>')
@@ -141,6 +145,36 @@ def scram_auth(s, u, p):
     v = base64.b64decode(re.search(r'<success[^>]*>([^<]+)</success>', su).group(1)).decode()
     expected = 'v=' + base64.b64encode(hmac.new(srvk, am.encode(), hashlib.sha256).digest()).decode()
     assert v == expected, 'TC-E2E-021 SCRAM ServerSignature mismatch'
+    return su
+
+
+def scram_plus_auth(s, u, p):
+    """SCRAM-SHA-256-PLUS / tls-server-end-point (RFC 5802/5929)。"""
+    cb = hashlib.sha256(s.getpeercert(binary_form=True)).digest()
+    cn = base64.b64encode(os.urandom(18)).decode()
+    gs2 = 'p=tls-server-end-point,,'
+    cf = gs2 + 'n=' + u + ',r=' + cn
+    s.sendall(("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='SCRAM-SHA-256-PLUS'>"
+               + base64.b64encode(cf.encode()).decode() + "</auth>").encode())
+    ch = recv_until(s, '</challenge>')
+    assert '<challenge' in ch, 'SCRAM-PLUS server-first challenge'
+    sf = base64.b64decode(re.search(r'<challenge[^>]*>([^<]+)</challenge>', ch).group(1)).decode()
+    kv = dict(x.split('=', 1) for x in sf.split(','))
+    salt = base64.b64decode(kv['s']); it = int(kv['i']); nonce = kv['r']
+    salted = hashlib.pbkdf2_hmac('sha256', p.encode(), salt, it)
+    ck = hmac.new(salted, b'Client Key', hashlib.sha256).digest()
+    sk = hashlib.sha256(ck).digest()
+    srvk = hmac.new(salted, b'Server Key', hashlib.sha256).digest()
+    cbind = gs2 + 'ssl-server-end-point=' + base64.b64encode(cb).decode()
+    cfwo = 'c=' + base64.b64encode(cbind.encode()).decode() + ',r=' + nonce
+    am = cf.split(',', 2)[2] + ',' + sf + ',' + cfwo
+    proof = bytes(a ^ b for a, b in zip(ck, hmac.new(sk, am.encode(), hashlib.sha256).digest()))
+    s.sendall(("<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>"
+               + base64.b64encode((cfwo + ',p=' + base64.b64encode(proof).decode()).encode()).decode()
+               + "</response>").encode())
+    su = recv_until(s, '</success>')
+    v = base64.b64decode(re.search(r'<success[^>]*>([^<]+)</success>', su).group(1)).decode()
+    assert v == 'v=' + base64.b64encode(hmac.new(srvk, am.encode(), hashlib.sha256).digest()).decode(), 'SCRAM-PLUS v='
     return su
 
 def bind(s):
@@ -185,8 +219,18 @@ b.sendall("<message to='alice@localhost' type='chat' id='t2'><body>encrypted rep
 got2 = recv_until(a, 'encrypted reply')
 show('S->C1 message id=t2 (over TLS)', got2)
 assert '<body>encrypted reply</body>' in got2 and "from='bob@localhost/" in got2
-a.close(); b.close()
-print('tls flow: STARTTLS -> SCRAM-SHA-256/PLAIN -> bind -> alice/bob messages (encrypted)')
+# --- SCRAM-SHA-256-PLUS / tls-server-end-point（TLS 1.2，TC-XMPP-078 / TC-ENC-015）---
+c, h3 = connect()
+c, f3 = starttls(c, CTX12)
+assert 'SCRAM-SHA-256-PLUS' in f3, 'PLUS mechanism advertised'
+ok3 = scram_plus_auth(c, 'alice', 's3cret')
+show('S->C3 SCRAM-SHA-256-PLUS auth', ok3)
+jid_c = bind(c)
+show('S->C3 PLUS bind', jid_c)
+assert '<jid>' in jid_c
+
+a.close(); b.close(); c.close()
+print('tls flow: STARTTLS -> SCRAM-SHA-256/PLUS/PLAIN -> bind -> alice/bob messages (encrypted)')
 PYEOF
 
 echo "== openssl s_client -starttls xmpp 握手 =="

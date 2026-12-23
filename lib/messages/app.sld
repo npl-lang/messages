@@ -184,6 +184,7 @@
                            tls-cfg
                            st
                            (list (cons 'tls (if tls-cfg #t #f))
+                                 (cons 'tls-cert-file (config-tls-cert-file cfg))
                                  (cons 'xmpp-host (config-xmpp-host cfg))
                                  (cons 'channel-binding #f)
                                  (cons 'allow-plaintext

@@ -9,4 +9,4 @@
     ((connection tls-io)   "lib/connection/tls-io.sld")
     ((connection c2s)      "lib/connection/c2s.sld"))
   (tests "tests/transport.scm" "tests/wakeup.scm" "tests/state.scm" "tests/tls.scm")
-  (dependencies (path "../xmpp") (path "../session") (path "../messaging") (path "../telemetry") (path "../storage")))
+  (dependencies (path "../xmpp") (path "../encryption") (path "../session") (path "../messaging") (path "../telemetry") (path "../storage")))

@@ -23,5 +23,6 @@
     (path "pkgs/connection")
     (path "pkgs/auth")
     (path "pkgs/xmpp")
+    (path "pkgs/encryption")
     (path "pkgs/session")
     (path "pkgs/messaging")))

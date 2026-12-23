@@ -126,4 +126,77 @@
                   (scram-server-step srv (base64-encode (string->utf8 c1)))))))
     (test-assert "TC-XMPP-077 nonce-replay" (and cond (error-object? cond)))))
 
+
+;; ---- SCRAM-SHA-256-PLUS 通道绑定（RFC 5929 / 9266）----
+(for-each
+  (lambda (cb-spec)
+    (let* ((algorithm "SCRAM-SHA-256-PLUS")
+           (salt "W22ZaJ0SNY7soEsUEjb6gQ==")
+           (iterations 4096)
+           (salted (crypto-pbkdf2-hmac 'sha256 "pencil" (base64-decode salt) iterations 32))
+           (stored-key (base64-encode (crypto-digest 'sha256
+                                        (crypto-hmac 'sha256 salted (string->utf8 "Client Key")))))
+           (server-key (base64-encode (crypto-hmac 'sha256 salted (string->utf8 "Server Key"))))
+           (cb (cons (car cb-spec) (crypto-digest 'sha256 (string->utf8 "peer-cert-der"))))
+           (cn "rOprNGfwEbeRWgbNEkqO")
+           (sn "%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0")
+           (c1 (string-append (cbind-gs2 cb) (car (call-with-values
+                                           (lambda () (scram-client-first "user" cn))
+                                           list))))
+           (srv (make-scram-server algorithm stored-key server-key salt iterations sn cb)))
+      (let-values (((st1 resp1) (scram-server-step srv
+                                  (base64-encode (string->utf8 c1)))))
+        (test-equal (string-append "TC-XMPP-078 PLUS challenge " (symbol->string (car cb-spec)))
+                    'challenge st1)
+        (let* ((sf (utf8->string (base64-decode (caddr resp1))))
+               (bare (scram-first-bare c1))
+               (vals (call-with-values
+                       (lambda ()
+                         (scram-client-final algorithm "pencil" salt iterations bare sf cb))
+                       list))
+               (final-msg (cadr vals))
+               (expected-sig (base64-encode (caddr vals))))
+          (test-assert (string-append "TC-XMPP-078 c= header " (symbol->string (car cb-spec)))
+                       (string-contains final-msg
+                         (string-append "c=" (base64-encode
+                                              (string->utf8 (cbind-expr cb))))))
+          (let-values (((st2 resp2) (scram-server-step srv
+                                      (base64-encode (string->utf8 final-msg)))))
+            (test-equal (string-append "TC-XMPP-078 PLUS success " (symbol->string (car cb-spec)))
+                        'success st2)
+            (test-equal (string-append "TC-XMPP-078 PLUS v= " (symbol->string (car cb-spec)))
+                        (string-append "v=" expected-sig)
+                        (utf8->string (base64-decode (caddr resp2)))))))))
+  '((tls-server-end-point . #t) (tls-exporter . #t)))
+
+;; 伪造 CB 值：服务端拒绝
+(let* ((algorithm "SCRAM-SHA-256-PLUS")
+       (salt "W22ZaJ0SNY7soEsUEjb6gQ==")
+       (iterations 4096)
+       (salted (crypto-pbkdf2-hmac 'sha256 "pencil" (base64-decode salt) iterations 32))
+       (stored-key (base64-encode (crypto-digest 'sha256
+                                    (crypto-hmac 'sha256 salted (string->utf8 "Client Key")))))
+       (server-key (base64-encode (crypto-hmac 'sha256 salted (string->utf8 "Server Key"))))
+       (cb (cons 'tls-server-end-point (crypto-digest 'sha256 (string->utf8 "real-cert"))))
+       (cn "rOprNGfwEbeRWgbNEkqO")
+       (sn "%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0")
+       (c1 (string-append (cbind-gs2 cb) (car (call-with-values
+                                       (lambda () (scram-client-first "user" cn))
+                                       list))))
+       (srv (make-scram-server algorithm stored-key server-key salt iterations sn cb)))
+  (let-values (((st1 resp1) (scram-server-step srv
+                              (base64-encode (string->utf8 c1)))))
+    (let* ((sf (utf8->string (base64-decode (caddr resp1))))
+           (bare (scram-first-bare c1))
+           (vals (call-with-values
+                   (lambda ()
+                     (scram-client-final algorithm "pencil" salt iterations bare sf
+                       (cons 'tls-server-end-point
+                         (crypto-digest 'sha256 (string->utf8 "forged-cert")))))
+                   list))
+           (final-msg (cadr vals)))
+      (let-values (((st2 _resp2) (scram-server-step srv
+                                   (base64-encode (string->utf8 final-msg)))))
+        (test-equal "TC-ENC-015 forged CB rejected" 'failure st2)))))
+
 (test-end "xmpp-scram")
