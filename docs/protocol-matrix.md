@@ -24,7 +24,7 @@
 | RFC 6121 本地消息路由 | done | I1 | T-MSG-001 | TC-MSG-001..010（pkgs/messaging/tests/router.scm, scripts/two-user-demo.sh） | bare/full 在线投递、from 强制改写、to 重写、离线返回 recipient-unavailable |
 | RFC 6121 roster / presence / 订阅状态机 | planned | I2–I3 | T-MSG-002, T-MSG-003, T-PRES-001..004 | TC-MSG-011..019, TC-PRES-001..021 | 多资源优先级与 IQ/presence 分支在 I2；roster 与订阅状态机在 I3 |
 | XEP-0198 Stream Management | planned | I3 | T-XMPP-016, T-SESS-004 | TC-XMPP-080..086, TC-SESS-015..018 | — |
-| XEP-0313 MAM / XEP-0059 RSM | done | I2 | T-XEP-020, T-XEP-021, T-MSG-005 | TC-XEP-029..035, TC-MSG-027..035（scripts/offline-mam-demo.sh, pkgs/messaging/tests/offline.scm） | RSM 已从 I3 提前到 I2（MAM 分页依赖它） |
+| XEP-0313 MAM / XEP-0059 RSM | done | I2 | T-XEP-020, T-XEP-021, T-MSG-005 | TC-XEP-029..035, TC-MSG-027..035（scripts/offline-mam-demo.sh, pkgs/messaging/tests/offline.scm） | RSM 已从 I3 提前到 I2（MAM 分页依赖它）；归档仓储 `T-STOR-009`/`TC-STOR-080` 已 TESTED（服务端 UUID v7 `stanza_id`、peer/窗口/RSM 查询，重复插入抛 `<dbi-error>`）；`rsm.sld` 与 `mam-query`/`mam-result-page` 编解码层仍待收口 |
 | XEP-0160/0203 离线消息 | done | I2 | T-XEP-022, T-MSG-004 | TC-XEP-036..038, TC-MSG-020..026（scripts/offline-mam-demo.sh） | — |
 | XEP-0280 Carbons | planned | I3 | T-XEP-023, T-MSG-006 | TC-XEP-039..042, TC-MSG-036..040 | — |
 | XEP-0030 / 0199 / 0092 / 0202 / 0012 | done | I2 | T-XEP-001,002,004,005,006 | TC-XEP-001..008（scripts/iq-features-demo.sh, pkgs/xmpp/tests/xep-iq.scm） | 其中 XEP-0012 Last Activity 在 I2 只交付查询，权限判定在 I3 |

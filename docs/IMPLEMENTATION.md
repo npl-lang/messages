@@ -159,6 +159,14 @@
 - 用例（`pkgs/storage/tests/accounts.scm`，TC-STOR-030..031）：新建返回 UUID v7 文本、查询命中 1 行且 kind/status/created_at 正确、禁用改状态；重复插入抛 dbi-error 且行数仍 1；额外验证不同 domain 同名账号允许。
 - 实测（2026-12-21）：`npl test --all` → 21 passed / 0 failed，断言总数 226（本任务新增 12 条）。
 
+### 2.6d `lib/storage/archive.sld` — `TESTED`（T-STOR-009）
+- `archive-append! st owner peer direction ts stanza-text [stanza-id [source]]`：写 `archive_messages`，`id` 与缺省 `stanza_id` 均由**服务端生成 UUID v7 文本**（XEP-0359 稳定 ID 的服务端锚点，不与客户端 `id` 混用）；`stanza` 原始 XML 文本按无损回放列保存，不解析不重写；重复 `stanza_id` 由 `(npl dbi)` 抛 `<dbi-error>` 结构化唯一约束错误，**不吞异常**。
+- `archive-query st owner [opts]` → `((rows . ...) (first . sid|#f) (last . sid|#f) (count . n))`；opts 支持 `peer`/`from`/`to`（ts 时间窗口）、`max`/`before`/`after`/`index`（RSM 分页），`<before>` 倒序取紧邻锚点之前的 `max` 条再反转为正序；`count` 只受过滤条件影响，不受 before/after/max/index 影响。`index` 缺 `max` 时明确报错而非静默忽略。
+- 用例（`pkgs/storage/tests/archive.scm`，TC-STOR-080）：20 条归档 / 2 个 peer / 3 个时间窗口，逐条断言 peer 过滤、窗口内外、RSM 的每页条数与 `first`/`last`/`count`、重复 `stanza_id` 抛错且行数不变、缺省 sid 为 UUID v7。
+- 实测（2026-12-23）：`npl test --all` → 48 passed / 0 failed，`sh scripts/check.sh` 退出 0（输出扫描无 `FAIL`），`doc-consistency` 9 项通过。
+- 工具链事实：`(npl dbi)` 抛的是 `<dbi-error>` record 条件，不是 R7RS `error-object?`；断言需 `dbi-error?` + `dbi-error-constraint`。
+- 口径说明：本任务只交付**归档仓储层**。`T-XEP-020`(rsm.sld) / `T-XEP-021`、`T-MSG-005`（mam.sld 的 `mam-query`/`mam-result-page`/`mam-finish`）以及 c2s 侧"客户端 id 与服务端 stanza_id 分离 + `guard` 留痕"仍待后续任务收口；§26.4/§26.6 中"U 层与 E 层行为已覆盖"的旧口径与该实现状态不一致，已在任务报告中登记。
+
 ### 2.7 待补文件
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
