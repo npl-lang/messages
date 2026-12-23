@@ -20,7 +20,7 @@
 | 资源绑定 / stream features（I1 阶段） | done | I1 | T-XMPP-006, T-XMPP-008 | TC-XMPP-036..039, TC-XMPP-047..052（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | pre-tls/post-sasl/post-bind 三阶段；UUID v7 资源、reject/override 策略 |
 | stream features 完整（post-tls / post-bind 扩展） | planned | I2 | T-XMPP-012 | TC-XMPP-069 | TLS 后不再广播 STARTTLS；post-bind 含 SM/Carbons/disco |
 | RFC 7622 JID（I1 子集：ASCII 大小写归一） | done | I1 | T-XMPP-003 | TC-XMPP-018..023（pkgs/xmpp/tests/jid.scm） | I1 只做 ASCII 归一与基本字符校验；PRECIS/IDNA 全量见下一行 |
-| RFC 7622 JID PRECIS/IDNA 全量 | planned | I2 | T-XMPP-009 | TC-XMPP-053..062 | `(npl precis)` UsernameCaseMapped/OpaqueString + `(npl idna)` UTS#46 非过渡 |
+| RFC 7622 JID PRECIS/IDNA 全量 | done | I2 | T-XMPP-009 | TC-XMPP-053..062 | pkgs/xmpp/tests/jid-precis.scm：`(npl precis)` UsernameCaseMapped/OpaqueString + `(npl idna)` UTS#46 非过渡 |
 | RFC 6121 本地消息路由 | done | I1 | T-MSG-001 | TC-MSG-001..010（pkgs/messaging/tests/router.scm, scripts/two-user-demo.sh） | bare/full 在线投递、from 强制改写、to 重写、离线返回 recipient-unavailable |
 | RFC 6121 roster / presence / 订阅状态机 | planned | I2–I3 | T-MSG-002, T-MSG-003, T-PRES-001..004 | TC-MSG-011..019, TC-PRES-001..021 | 多资源优先级与 IQ/presence 分支在 I2；roster 与订阅状态机在 I3 |
 | XEP-0198 Stream Management | planned | I3 | T-XMPP-016, T-SESS-004 | TC-XMPP-080..086, TC-SESS-015..018 | — |

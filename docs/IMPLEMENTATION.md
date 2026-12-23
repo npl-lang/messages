@@ -253,7 +253,7 @@
 - 用例（`pkgs/xmpp/tests/serializer.scm`，TC-XMPP-013..017）：属性顺序、转义、序列化→解析往返、流头/尾、确定性。实测：`npl test --all` 26 passed / 0 failed。
 - 工具链事实：`let-values` 绑定 2 变量时，产生方必须恒返回 2 值（不能按需返回裸 `#f`），否则报 `value context: expected 2, got 1`。
 
-### 9.2 `lib/xmpp/jid.sld` — `TESTED`（T-XMPP-003）
+### 9.2 `lib/xmpp/jid.sld` — `TESTED`（T-XMPP-003 / T-XMPP-009）
 - `string->jid s`（localpart `UsernameCaseMapped`、resource `OpaqueString`、domain IDNA2008）、`jid->string`、`jid-bare/full/domain/localpart/resource`、`jid=?`、`valid-jid?`、`valid-domain?`、`precis-prepare profile s`、`idna-to-ascii domain`。
 - 用例（`pkgs/xmpp/tests/jid.scm`，TC-XMPP-018..023）：ASCII 大小写归一、resource 大小写保留、各访问器、空格/空 label/256 字节域名拒绝、jid=? 归一相等。I1 子集仅 ASCII；`straße.de`→`xn--strae-oqa.de`、同形字符属 I2（T-XMPP-009）。实测：`npl test --all` 27 passed / 0 failed。
 

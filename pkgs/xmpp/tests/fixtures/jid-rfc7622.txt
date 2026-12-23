@@ -1,0 +1,5 @@
+# RFC 7622 JID 规范化向量：输入 | 期望 localpart | 期望 domain | 期望 resource
+User@Example.COM/Resource | user | example.com | Resource
+straße.de@example.com/romeo | straße.de | example.com | romeo
+alice@straße.de/Phone | alice | xn--strae-oqa.de | Phone
+Alice@EXAMPLE.COM. | alice | example.com |
