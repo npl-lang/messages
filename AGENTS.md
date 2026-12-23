@@ -1,7 +1,8 @@
 # AGENTS.md — npl-messages 协作约定
 
 > 本文件是给在本仓库工作的 AI Agent / 开发者看的入口约定。
-> 权威规划见 `docs/PLAN.md`（v5.0）。
+> 权威规划见 `docs/PLAN.md`（v5.1）。
+> 文档权威链：`docs/PLAN.md` 架构结论 → `docs/EXECUTION-PLAN.md` I1–I10 迭代定义 → `docs/AGENT-RULES.md` 执行规则/门禁/选取算法（唯一权威）→ `docs/tasks/` 任务与 `docs/tests/` 用例；完成度登记在 `docs/IMPLEMENTATION.md`、`docs/protocol-matrix.md`、`docs/TRACEABILITY.md`。
 > 任何与本文件冲突的地方，以 `docs/PLAN.md` 为准，并回头更新本文件。
 
 ---
@@ -34,8 +35,10 @@
   | JSON 增强 | `(npl json)` | `json-number-type`、`json-canonicalize`/`json->canonical-string`（JCS）、`json-pointer-get/parse`、`json-raw-number-*` |
   | 测试 | `(npl test)` | SRFI 64 兼容：`test-begin/test-equal/test-error/...` |
 
-- **标准库仍缺**：PostgreSQL 驱动（`dbi/native` 只有 sqlite3）。`pkgs/dbi-postgresql` 仍是待实现的 native 包；其余 `pkgs/crypto`、`pkgs/tls-server` 不再需要本地实现，占位可删除或改为薄封装。
-- 单测用 `(npl test)`，通过 `package.meta` 的 `(tests ...)` 声明，用 `npl test` 运行。
+- **标准库仍缺**：PostgreSQL 驱动（`dbi/native` 只有 sqlite3）。`pkgs/dbi-postgresql` 仍是待实现的 native 包（I4 接入 PQ* API）；其余 `pkgs/crypto`、`pkgs/tls-server` 不再需要本地实现，占位可删除或改为薄封装。
+- 单测用 `(npl test)`，通过 `package.meta` 的 `(tests ...)` 声明，用 `npl test --all` 覆盖所有子包。
+- **工具链事实补充（2026-12-23 实测）**：`(npl tls)` 异步会话的握手状态**不是跨虚拟线程并发安全**的，多条连接并发握手必须由调用方串行化（c2s 的 `with-tls-handshake!`）；串行化后 slixmpp 双客户端 3/3 稳定登录。
+- **门禁事实**：`npl test --all` 断言失败时仍返回退出码 0，只打印 `FAIL ...`；门禁必须扫描输出而非只看退出码（`scripts/check.sh` 已实现）。
 
 ---
 
@@ -46,8 +49,15 @@ npl pkg resolve          # 改完 package.meta 必须运行，更新 package.loc
 npl pkg check            # 校验 lock 与 meta 一致（CI 用 npl --locked ...）
 npl build --lib          # 构建 native 包并预编译所有声明的 libraries
 npl build messages       # 编译 messages 工具
-npl run messages doctor  # 运行 CLI
-npl test                 # 运行所有 (tests ...) 声明的测试
+npl test --all           # 跑所有子包 (tests ...) 声明的测试；注意失败仍返回 0，须扫描 FAIL 输出
+npl run messages doctor  # CLI 自检（配置/数据库/迁移版本）
+npl run messages shutdown  # 优雅停机指令（loopback 控制端口，默认 http-port+1）
+
+sh scripts/with-server.sh --tls ... <cmd>  # 统一服务起停 helper（就绪轮询 + shutdown 指令 + 兜底清理）
+sh scripts/check.sh      # 依赖校验 + 构建 + 全量测试输出扫描 + doc-consistency
+sh scripts/pr-gate.sh    # PR 门禁（含 4 个可见 demo 与停机用例）
+sh scripts/demo-all.sh   # 一键跑 4 个可见 demo
+sh scripts/doc-consistency.sh  # 九项文档/账本一致性断言
 ```
 
 ---
@@ -84,15 +94,18 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 | 阶段 | 状态 |
 | --- | --- |
 | 平台能力 | ✅ 上游已合入（见 §2）；本仓库不再实现 `crypto` / `tls-server` |
-| P0 底座 | 🔨 进行中：根骨架 + `storage` + `jobs` + `testkit` + `telemetry` + `dns` + `web` 已落地；`dbi-postgresql` 为 libpq 可用性桩（需安装 libpq 后接入 PQ* API） |
-| P1 单机 XMPP IM | ⬜ 未开始 |
-| P2 S2S | ⬜ |
-| P3 AP + 微博桥接 | ⬜ |
-| P4 群聊/PubSub/完整 moments | ⬜ |
-| P5 WebSocket/上传/Bot/推送 | ⬜ |
-| P6 生产加固与规模化 | ⬜ |
+| P0 底座 | ✅ 主体已落地：根骨架 + `storage` + `jobs` + `testkit` + `telemetry` + `dns` + `web`；`dbi-postgresql` 仍为 libpq 可用性桩（I4 接入 PQ* API 与双后端 CI） |
+| P1 单机 XMPP IM | 🔨 进行中（I1 完成、I2 `wip`、I3 未开始）：STARTTLS、SCRAM-SHA-256/SHA-1(-PLUS 通道绑定)、RFC 6120 流顺序与流头 `to` 回显、离线消息、MAM 基础、常见 IQ、优雅停机、真实 slixmpp 登录均已 TESTED；roster/presence/订阅、SM/Carbons 待 I3 |
+| P2 S2S | ⬜（I5） |
+| P3 AP + 微博桥接 | ⬜（I6–I7） |
+| P4 群聊/PubSub/完整 moments | ⬜（I8） |
+| P5 WebSocket/上传/Bot/推送 | ⬜（I9） |
+| P6 生产加固与规模化 | ⬜（I10） |
 
-> Schema 版本迁移的中央登记表是 `docs/schema-migrations.md`；SQL 源文件在 `pkgs/storage/migrations/`。
+> **迭代账本**：I1 / `v0.1.0` 已发布（tag `v0.1.0`）；I2 / `v0.2.0` 为 `wip`，任务/用例清单与完成度见 `docs/TRACEABILITY.md` §4；实测与已知限制见 `docs/IMPLEMENTATION.md` §26–§28 与 `docs/protocol-matrix.md`。
+> **Schema 版本迁移**的中央登记表是 `docs/schema-migrations.md`（当前版本 9）；SQL 源文件在 `pkgs/storage/migrations/`，生成物为 `pkgs/storage/lib/storage/migration-data.sld`。
+> **下一步**：按 `docs/AGENT-RULES.md` §6 选取算法取 I2 的下一个任务（优先 `T-CONN-005` poll-set/waker 事件循环、`T-CONN-007` 阻塞卸载，再收口 `T-XEP-020`/`T-XEP-021`/`T-MSG-005` 的 MAM/RSM 归档欠账）；I2 退出门禁后进入 I3 `T-PRES-001` 的 roster 最小切片。
+> **范围边界（已定）**：Agent 编排特性（`commit_cursor`、防抖 Inbox、Shared Board 乐观锁、MCP/HTTP 网关）**不纳入 I1–I10**，核心 Server 保持 XEP-0479 + ActivityPub 双栈定位；若需要，做成外围独立网关经 C2S/WS 或 I9 `T-BOT-003`（XEP-0114 组件协议）对接。
 
 ---
 
@@ -103,3 +116,5 @@ npl test                 # 运行所有 (tests ...) 声明的测试
 3. 新增数据库表时：先在 `pkgs/storage/migrations/` 增加 SQL 源文件并运行 `scripts/gen-migrations.scm`，再更新 `docs/schema-migrations.md`，最后 `npl test` 验证。
 4. 遵循 §5 的精确数值/时间/ID/SQL 纪律；保持双后端（SQLite/PG）可移植。
 5. 发现工具链 API 与本文件描述不符时，以 `~/.npl/dist/current/share/npl/lib/` 实际源码为准，并更新本文件。
+6. 起停 `messages serve` 必须通过 `scripts/with-server.sh` 或脚本里的 `messages shutdown` 指令，结束时确认端口释放、无 `npl-driver` 残留；禁止 `npl run messages serve ... | head` 之类 ad-hoc 组合，也禁止用 `kill $PID` 作为唯一停机手段（见 `docs/AGENT-RULES.md` §8.10）。
+7. 并行多个 Agent 时只分配依赖已满足且互不重叠的任务，不要让两个 Agent 同时改 `docs/IMPLEMENTATION.md`、`docs/protocol-matrix.md`、`docs/TRACEABILITY.md` 三处共享账本（见 `docs/AGENT-RULES.md` §7）。
