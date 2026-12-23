@@ -259,13 +259,13 @@
 
 ### 9.3 `lib/xmpp/stanza.sld` — `TESTED`（T-XMPP-004）
 - `make-message/iq/presence` + 访问器 + `validate-stanza`：位置属性 (from to type id [lang])，IQ type 白名单，非法顶层元素 #f。实测：`npl test --all` 28 passed。
-### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TODO`
+### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TESTED`（T-XMPP-013 / T-XMPP-014）
 ### 9.5b `lib/xmpp/errors.sld` — `TESTED`（T-XMPP-005）
 - `stanza-error`/`stream-error`/`condition->http-like`：6 个 I1 条件类型映射 + 未知归一 undefined-condition + text 转义。实测同上。
 - `make-message/make-iq/make-presence attrs children`、`stanza-type/id/from/to/lang`、`validate-stanza s`、`stanza-error original condition type`、`stream-error condition`。
 - 用例 `tests/stanza.scm`：三种 stanza 合法/非法；错误类型映射；`id`/`from`/`to` 保留。
 
-### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TODO`
+### 9.4 `lib/xmpp/sasl.sld` + `scram.sld` — `TESTED`（T-XMPP-013 / T-XMPP-014）
 - `advertise-sasl ctx`、`sasl-select offered`、`sasl-step session data`→`(values continue? response)`。
 - `scram-client-first user nonce gs2`、`scram-server-first stored nonce salt iters gs2`、`scram-client-final`、`scram-server-final`、`scram-verify stored auth-message proof`、`scram-username-escape/unescape`。
 - `channel-binding tls-session`→`tls-server-end-point` 或 `tls-exporter`；`plain-allowed? ctx`。
