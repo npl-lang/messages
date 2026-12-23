@@ -289,8 +289,9 @@
 
 ### 9.8 `lib/xmpp/stream-features.sld` — `TESTED`（T-XMPP-006）
 - `features-for ctx phase`：pre-tls=mechanisms(PLAIN)、post-sasl=bind、post-bind=空；未知 phase 抛 error。实测：`npl test --all` 29 passed。
-### 9.4b `lib/xmpp/sasl.sld` — `TESTED`（T-XMPP-007）
-- `advertise-sasl`/`sasl-select`/`sasl-step`/`plain-allowed?`：PLAIN base64(\0user\0pass) 编解码，verify 回调，成功/失败 SXML，回环明文判定。实测同上。
+### 9.4b `lib/xmpp/sasl.sld` — `TESTED`（T-XMPP-007 / T-XMPP-013）
+- `advertise-sasl`/`sasl-select`/`sasl-step`/`plain-allowed?`/`sasl-mechanisms`/`sasl-priority`：优先级 `SCRAM-SHA-256-PLUS > SCRAM-SHA-1-PLUS > SCRAM-SHA-256 > SCRAM-SHA-1 > EXTERNAL > PLAIN`；无 cb 不广播 `-PLUS`，非 TLS 不广播 PLAIN，TLS+配置开启 PLAIN 排最后；PLAIN base64(\0user\0pass) 编解码，verify 回调，成功/失败 SXML。
+- 用例：`pkgs/xmpp/tests/features-sasl-bind.scm`（TC-XMPP-040..046）、`pkgs/xmpp/tests/sasl-mechanisms.scm`（TC-XMPP-070..073）。
 ### 9.5c `lib/xmpp/bind.sld` — `TESTED`（T-XMPP-008）
 - `bind-request`/`bind-result`/`bind-error`/`choose-resource`：UUID v7 资源、reject/override、空 resource bad-request。实测同上。
 - `features-for ctx phase` → 按 `pre-tls`/`post-tls`/`post-sasl`/`post-bind` 返回 features（STARTTLS、SASL、bind、SM、disco）。
