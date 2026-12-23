@@ -1,0 +1,7 @@
+(package
+  (schema-version 3)
+  (name encryption)
+  (version "0.1.0")
+  (libraries
+    ((encryption channel-binding) "lib/encryption/channel-binding.sld"))
+  (tests "tests/channel-binding.scm"))

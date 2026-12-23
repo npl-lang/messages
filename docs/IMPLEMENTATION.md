@@ -366,13 +366,13 @@
 
 ---
 
-## 12. `pkgs/encryption/` — `TODO`
+## 12. `pkgs/encryption/` — `WIP`（通道绑定 `TESTED`）
 | 文件 | 函数 → 作用 | 用例 |
 | --- | --- | --- |
 | `lib/encryption/master-key.sld` | `load-master-key`/`rotate-master-key!` | env/0600 文件、轮换 |
 | `lib/encryption/envelope.sld` | `seal`/`unseal` | 篡改拒绝、轮换兼容 |
 | `lib/encryption/tls-policy.sld` | `min-version`/`cipher-policy`/`reload-certs!` | 低版本拒绝 |
-| `lib/encryption/channel-binding.sld` | `server-end-point`/`exporter` | 与 SCRAM-PLUS 一致 |
+| `lib/encryption/channel-binding.sld` — `TESTED`（T-ENC-004） | `server-end-point`/`exporter`/`tls-session-cb`/`scram-plus-cbind`/`cbind-matches?` | `pkgs/encryption/tests/channel-binding.scm`（TC-ENC-012..015：SHA-256 DER 哈希、真实 TLS 会话 exporter 与 `(npl tls)` 一致、`c=` 向量、伪造 CB 拒绝） |
 | `lib/encryption/omemo.sld` | `store-device-list`/`route-bundle` | 不解密、仅路由 |
 | `tests/envelope.scm` | — | 加解密往返 |
 
