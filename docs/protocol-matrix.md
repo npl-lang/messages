@@ -16,7 +16,7 @@
 | SASL SCRAM-SHA-256(-PLUS) | wip | I2 | T-XMPP-013, T-XMPP-014, T-AUTH-010 | TC-XMPP-070..078, TC-AUTH-027..030 | pkgs/auth/tests/scram-store.scm（T-AUTH-010 向量与惰性派生已过；机制广播与握手待 T-XMPP-013/014） |
 | SASL SCRAM-SHA-1(-PLUS) | wip | I2 | T-XMPP-013, T-XMPP-014 | TC-XMPP-070..078 | — |
 | SASL EXTERNAL | planned | I5 | T-S2S-005, T-AUTH-011 | TC-S2S-018..020 | — |
-| 通道绑定 RFC 5929/9266 | done | I2 | T-ENC-004 | TC-ENC-012..015 | pkgs/encryption/tests/channel-binding.scm（真实 TLS 会话 exporter/server-end-point） | `tls-server-end-point`/`exporter` 与 SCRAM-PLUS `c=` 一致 |
+| 通道绑定 RFC 5929/9266 | done | I2 | T-ENC-004 | TC-ENC-012..015 | pkgs/encryption/tests/channel-binding.scm：`tls-server-end-point`/`exporter`（真实 TLS 会话）与 SCRAM-PLUS `c=` 一致 |
 | 资源绑定 / stream features（I1 阶段） | done | I1 | T-XMPP-006, T-XMPP-008 | TC-XMPP-036..039, TC-XMPP-047..052（pkgs/xmpp/tests/features-sasl-bind.scm, scripts/two-user-demo.sh） | pre-tls/post-sasl/post-bind 三阶段；UUID v7 资源、reject/override 策略 |
 | stream features 完整（post-tls / post-bind 扩展） | planned | I2 | T-XMPP-012 | TC-XMPP-069 | TLS 后不再广播 STARTTLS；post-bind 含 SM/Carbons/disco |
 | RFC 7622 JID（I1 子集：ASCII 大小写归一） | done | I1 | T-XMPP-003 | TC-XMPP-018..023（pkgs/xmpp/tests/jid.scm） | I1 只做 ASCII 归一与基本字符校验；PRECIS/IDNA 全量见下一行 |
