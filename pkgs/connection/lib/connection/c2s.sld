@@ -23,6 +23,8 @@
           (xmpp serializer)
           (xmpp stream-features)
           (xmpp sasl)
+          (xmpp scram)
+          (npl crypto)
           (xmpp bind)
           (xmpp errors)
           (session registry)
@@ -35,7 +37,7 @@
           (telemetry metrics))
   (begin
     (define-record-type <c2s-context>
-      (%make-c2s-context registry domain verify metrics on-stanza on-close emit tls-config storage) c2s-context?
+      (%make-c2s-context registry domain verify metrics on-stanza on-close emit tls-config storage sasl) c2s-context?
       (registry c2s-context-registry)
       (domain c2s-context-domain)
       (verify c2s-context-verify)
@@ -44,11 +46,12 @@
       (on-close c2s-context-on-close)
       (emit c2s-context-emit)
       (tls-config c2s-context-tls-config)
-      (storage c2s-context-storage))
+      (storage c2s-context-storage)
+      (sasl c2s-context-sasl))
 
     ;; verify-proc : username password -> #t/#f，由组装层传入（T-AUTH-001 的
     ;; verify-password），避免 connection 直接依赖 auth/storage。
-    ;; opts: metrics on-stanza on-close emit tls-config storage
+    ;; opts: metrics on-stanza on-close emit tls-config storage sasl
     (define (make-c2s-context domain verify . maybe-opts)
       (%make-c2s-context (make-registry) domain verify
                          (opt-ref maybe-opts 0 #f)
@@ -56,11 +59,25 @@
                          (opt-ref maybe-opts 2 #f)
                          (opt-ref maybe-opts 3 #f)
                          (opt-ref maybe-opts 4 #f)
-                         (opt-ref maybe-opts 5 #f)))
+                         (opt-ref maybe-opts 5 #f)
+                         (opt-ref maybe-opts 6 '())))
 
     (define (opt-ref xs i d)
       (if (< i (length xs)) (list-ref-impl xs i) d))
     (define (list-ref-impl xs i) (if (= i 0) (car xs) (list-ref-impl (cdr xs) (- i 1))))
+
+    ;; (npl tls) 异步引擎的握手状态非跨虚拟线程并发安全：串行化握手以避免并发登录死锁。
+    (define tls-handshake-busy #f)
+    (define (with-tls-handshake! proc)
+      (let loop ()
+        (if tls-handshake-busy
+            (begin (virtual-thread-yield!) (loop))
+            (begin
+              (set! tls-handshake-busy #t)
+              (let ((r (guard (e (else (set! tls-handshake-busy #f) (raise e)))
+                         (proc))))
+                (set! tls-handshake-busy #f)
+                r)))))
 
     (define active-connections 0)
     (define (listener-connections) active-connections)
@@ -95,11 +112,8 @@
 
     ;; 阶段 features：有 TLS 配置时 pre-tls 广播 STARTTLS(required)；
     ;; STARTTLS 后广播 mechanisms；无 TLS 配置时沿用 I1 明文 PLAIN。
-    (define (sasl-features)
-      (list 'stream:features
-            (list 'mechanisms
-                  (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))
-                  (list 'mechanism "PLAIN"))))
+    (define (sasl-features ctx)
+      (list 'stream:features (advertise-sasl (c2s-context-sasl ctx))))
 
     (define (starttls-features)
       (list 'stream:features
@@ -110,8 +124,8 @@
     (define (features-of ctx phase)
       (cond ((and (eq? phase 'pre-tls) (c2s-context-tls-config ctx))
              (starttls-features))
-            ((eq? phase 'post-tls) (sasl-features))
-            ((eq? phase 'pre-tls) (sasl-features))
+            ((eq? phase 'post-tls) (sasl-features ctx))
+            ((eq? phase 'pre-tls) (sasl-features ctx))
             (else (features-for ctx phase))))
 
     ;; 从 PLAIN base64 解码出用户名（\0user\0pass）
@@ -188,12 +202,28 @@
               (metric-set! m name (- (metric-get m name 0) 1))
               (metric-inc! m name delta)))))
 
+    (define (split-nul-simple s)
+      (let ((n (string-length s)))
+        (let loop ((i 0) (start 0) (acc '()))
+          (cond ((= i n) (reverse (cons (substring s start n) acc)))
+                ((char=? (string-ref s i) (integer->char 0))
+                 (loop (+ i 1) (+ i 1) (cons (substring s start i) acc)))
+                (else (loop (+ i 1) start acc))))))
+
+    (define (kv-symbol alist key)
+      (let ((p (assq key alist))) (and p (cdr p))))
+
     (define (handle-connection ctx sock)
       (set! active-connections (+ active-connections 1))
       (bump! ctx 'xmpp_connections)
       (let ((parser (make-stream-parser))
             (finished? #f)
-            (tls-sess #f))
+            (tls-sess #f)
+            (scram-srv #f)
+            (scram-mech #f)
+            (scram-user #f)
+            (phase 'pre-tls)
+            (seen-opens 0))
         ;; 统一写出：TLS 握手后切到加密通道（单所有者）
         (define (out! bv)
           (if tls-sess
@@ -217,6 +247,42 @@
             (set! active-connections (- active-connections 1))
             (bump! ctx 'xmpp_connections -1)
             (socket-close sock)))
+        ;; PLAIN 成功时惰性补生成 SCRAM 验证子（口令仅在此刻短暂可见，不落明文）
+        (define (lazy-scram! data)
+          (let ((gen (and (c2s-context-sasl ctx)
+                          (assq 'scram-generate (c2s-context-sasl ctx)))))
+            (when gen
+              (let ((parts (split-nul-simple (utf8->string (base64-decode data)))))
+                (when (>= (length parts) 3)
+                  (let ((user (cadr parts)) (pass (caddr parts)))
+                    (guard (e (else #f))
+                      ((cdr gen) "SCRAM-SHA-256" (c2s-context-domain ctx) user pass)
+                      ((cdr gen) "SCRAM-SHA-1" (c2s-context-domain ctx) user pass))))))))
+
+        ;; 依据机制与客户端首包建立有状态 SCRAM 服务端
+        (define (init-scram! mech data)
+          (let* ((sasl (c2s-context-sasl ctx))
+                 (vp (and sasl (assq 'scram-verifier sasl)))
+                 (row (and vp (guard (e (else #f))
+                                (utf8->string (base64-decode data))))))
+            (when row
+              (let ((parsed (scram-parse-first row)))
+                (when parsed
+                  (let* ((user (kv-symbol parsed 'user))
+                         (nonce (kv-symbol parsed 'nonce))
+                         (verifier (and vp (guard (e (else #f))
+                                             ((cdr vp) mech (c2s-context-domain ctx) user))))
+                         (salt (and verifier (row-ref verifier "salt")))
+                         (iters (and verifier (row-ref verifier "iterations")))
+                         (stored (and verifier (row-ref verifier "stored_key")))
+                         (skey (and verifier (row-ref verifier "server_key"))))
+                    (when (and verifier nonce salt iters stored skey)
+                      (set! scram-mech mech)
+                      (set! scram-user user)
+                      (set! scram-srv
+                        (make-scram-server mech stored skey salt iters
+                          (base64-encode (crypto-random-bytes 18)))))))))))
+
         ;; 流错误：发送 <stream:error> + </stream:stream> 后断开。
         (define (fail! jid condition)
           (guard (e (else #f)) (send! out! (stream-error condition)))
@@ -249,6 +315,15 @@
           (send! out! (features-of ctx 'pre-tls)))
         (let loop ((auth-user #f) (bound-jid #f))
           (unless finished?
+            ;; RFC 6120：STARTTLS/SASL 成功后等客户端新流头，再回服务端流头与 features。
+            (when (and (or (eq? phase 'await-tls-header)
+                           (eq? phase 'await-sasl-header))
+                       (> (stream-open-count parser) seen-opens))
+              (send-header! out! (c2s-context-domain ctx)
+                            (uuid->string (uuid-v7)))
+              (send! out! (features-of ctx (if (eq? phase 'await-tls-header)
+                                               'post-tls 'post-sasl)))
+              (set! phase 'ready))
             ;; 排空出站队列（空闲接收方也能收到其它连接投递的消息）
             (when bound-jid
               (let ((q (route-to-resource (c2s-context-registry ctx) bound-jid)))
@@ -286,31 +361,61 @@
                                        (begin
                                          (send! out! '(proceed (@ (xmlns "urn:ietf:params:xml:ns:xmpp-tls"))))
                                          (let ((sess (make-tls-session (c2s-context-tls-config ctx))))
-                                           (tls-handshake-loop! sess sock
-                                             (lambda () (read-chunk sock)))
+                                           (socket-timeout-set! sock #f)
+                                           (with-tls-handshake!
+                                             (lambda ()
+                                               (tls-handshake-loop! sess sock
+                                                 (lambda () (read-chunk sock)))))
+                                           (socket-timeout-set! sock 100)
                                            (set! tls-sess sess)
                                            (reset-parser! parser)
-                                           (send-header! out! (c2s-context-domain ctx)
-                                                         (uuid->string (uuid-v7)))
-                                           (send! out! (features-of ctx 'post-tls))))))
-                                  ((eq? tag 'auth)
+                                           (set! seen-opens (stream-open-count parser))
+                                           (set! phase 'await-tls-header)))))
+                                  ((or (eq? tag 'auth) (eq? tag 'response))
                                    (if (and (c2s-context-tls-config ctx) (not tls-sess))
                                        (fail! bound-jid 'policy-violation)
                                        (let* ((data (auth-data stanza))
-                                              (ok (call-with-values
-                                                    (lambda ()
-                                                      (sasl-step "PLAIN" data
-                                                                 (c2s-context-verify ctx)))
-                                                    (lambda (r _resp) r))))
-                                         (if ok
-                                             (begin
-                                               (send! out! '(success (@ (xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))))
-                                               ;; 认证成功后等新流头：简化为直接发 bind features
-                                               (let ((id2 (uuid->string (uuid-v7))))
-                                                 (send-header! out! (c2s-context-domain ctx) id2)
-                                                 (send! out! (features-for ctx 'post-sasl)))
-                                               (set! auth-user (or (plain-user data) "unknown")))
-                                             (send! out! '(failure (not-authorized)))))))
+                                              (mech (or (and (eq? tag 'auth)
+                                                             (attr-of-stanza stanza 'mechanism))
+                                                        scram-mech)))
+                                         (cond
+                                           ((not mech)
+                                            (send! out! '(failure (not-authorized))))
+                                           ((string=? mech "PLAIN")
+                                            (let ((ok (call-with-values
+                                                        (lambda ()
+                                                          (sasl-step "PLAIN" data
+                                                                     (c2s-context-verify ctx)))
+                                                        (lambda (r _resp) r))))
+                                              (if ok
+                                                  (begin
+                                                    (lazy-scram! data)
+                                                    (send! out! '(success (@ (xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))))
+                                                    (reset-parser! parser)
+                                                    (set! seen-opens (stream-open-count parser))
+                                                    (set! phase 'await-sasl-header)
+                                                    (set! auth-user (or (plain-user data) "unknown")))
+                                                  (send! out! '(failure (not-authorized))))))
+                                           (else
+                                            (unless scram-srv (init-scram! mech data))
+                                            (if (not scram-srv)
+                                                (send! out! '(failure (not-authorized)))
+                                                (let-values (((st resp)
+                                                              (guard (e (else
+                                                                         (set! scram-srv #f)
+                                                                         (values 'failure
+                                                                           '(failure (not-authorized)))))
+                                                                (scram-server-step scram-srv data))))
+                                                  (send! out! resp)
+                                                  (when (eq? st 'failure)
+                                                    (set! scram-srv #f)
+                                                    (set! scram-mech #f))
+                                                  (when (eq? st 'success)
+                                                    (set! auth-user (or scram-user "unknown"))
+                                                    (reset-parser! parser)
+                                                    (set! seen-opens (stream-open-count parser))
+                                                    (set! phase 'await-sasl-header)
+                                                    (set! scram-srv #f)))))))))
                                   ((eq? tag 'iq)
                                    (cond
                                      ((not auth-user) (fail! bound-jid 'not-authorized))

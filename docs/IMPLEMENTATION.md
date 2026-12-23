@@ -521,6 +521,8 @@
 ### 26.3 `pkgs/connection/lib/connection/c2s.sld` — `TESTED`（I2 增量）
 - `features-of` 按阶段广播：有 TLS 配置时 `pre-tls` 广播 `<starttls><required/></starttls>`；`<starttls/>` → `<proceed/>` → 异步 TLS 握手 → `reset-parser!` → 新流头 + mechanisms；TLS 建立前直接 SASL 回 `policy-violation`（T-CONN-009 / TC-CONN-040）。
 - `out!`/`in!` 抽象在握手后切换到加解密通道；`respond!` 统一 SXML/字符串响应；`handle-mam!` 处理 `urn:xmpp:mam:2` 查询。
+- **SCRAM + RFC 流顺序（本轮）**：`sasl-features` 走 `(xmpp sasl)` 优先级广播；`<auth>`/`<response>` 经 `(xmpp scram)` 有状态步骤机完成 SCRAM-SHA-256/SHA-1，`<challenge>`/`<success v=...>` 按 RFC 6120 以 base64 承载；STARTTLS/SASL 成功后 `reset-parser!` 并等客户端新流头（`stream-open-count`）再回服务端流头与 features；PLAIN 成功时惰性补生成 SCRAM 验证子，`admin add-user` 同时预生成两个机制的验证子。
+- **并发登录修复**：`(npl tls)` 异步引擎握手状态非跨虚拟线程并发安全，c2s 以 `with-tls-handshake!` 串行化握手，slixmpp 双客户端 3/3 稳定登录与互发。
 - 用例：`scripts/tls-login-demo.sh`（明文拒绝、TLS 登录、加密互发）、`scripts/offline-mam-demo.sh`、`scripts/iq-features-demo.sh`。
 
 ### 26.4 `(messaging offline)` / `(messaging mam)` — `TESTED`（T-MSG-004/005, T-XEP-020/021）
@@ -584,11 +586,11 @@
 - 两个 slixmpp 客户端经 STARTTLS 登录并互发消息；需 `python3 -m pip install slixmpp`，**不纳入 pr-gate**（外部依赖 + 并发不稳定）。
 - 用法：`sh scripts/xmpp-client-demo.sh`。
 
-### 28.4 已知限制（通向"通用客户端正式可用"的缺口）
-1. **SASL SCRAM-SHA-256(-PLUS)** 未实现（`T-XMPP-013/014`、`T-AUTH-010`；`scram_credentials` 表已建），Conversations 等客户端默认要求；`TC-X-001` 明确要求 STARTTLS + SCRAM-SHA-256 登录。
+### 28.4 已知限制（通向"通用客户端正式可用"的缺口，2026-12-23 更新）
+1. ✅ **SASL SCRAM-SHA-256/SHA-1** 已落地（T-AUTH-010/011、T-XMPP-013/014、T-ENC-004）：RFC 5802/7677 向量、ServerSignature `v=` 校验、惰性派生与 `admin add-user` 预生成；`-PLUS` 的 CB 协商（TLS 1.3 下 slixmpp 回退非 PLUS）待补服务端广播。
 2. **roster / 订阅状态机 / presence 广播** 未实现（I3 `T-PRES-*`），实测 `get_roster()` 报 `feature-not-implemented`。
 3. **XEP-0198 SM / Carbons / 完整 MAM** 未实现，`TC-X-005` 要求 Conversations 四项全通过。
-4. **RFC 顺序简化**：SASL/STARTTLS 后服务端提前发新流头 + features，而不是等客户端新流头；服务端流头带多余的 `to='localhost'`（硬编码）。slixmpp 实测能容忍，严格客户端可能拒绝。
+4. **RFC 顺序** 已修正：STARTTLS/SASL 后等客户端新流头再回 features；仍余服务端流头 `to='localhost'` 硬编码（应回显客户端 `to`）。
 5. **自签证书**：通用客户端默认拒绝不受信证书，需要 CA/信任配置（运维项）。
-6. **并发登录不稳定**：两个客户端同时 `connect()` 时多次出现握手超时，需定位 c2s accept/异步 TLS 握手并发路径（`T-CONN-005` poll-set 接线时一并处理）。
+6. ✅ **并发登录** 已修复：串行化 `(npl tls)` 握手（`with-tls-handshake!`），`scripts/xmpp-client-demo.sh` 连续 3/3 双客户端登录并互发成功。
 7. IQ result 未带 `from`/`to`；未知顶层 stanza 静默忽略；错误条件仅 8 个子集。

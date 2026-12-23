@@ -22,6 +22,7 @@
           (storage accounts)
           (npl dbi)
           (auth account)
+          (auth scram-store)
           (web router)
           (web middleware)
           (telemetry metrics)
@@ -168,19 +169,32 @@
                   #t))
               (hook-register! hooks 'sync 'session-closed
                 (lambda (jid) #t))
-              (let ((ctx (make-c2s-context
+              (let* ((pol (tls-policy (config-tls-cert-file cfg)
+                                      (config-tls-key-file cfg)))
+                     (tls-cfg (if (and pol (tls-policy-available? pol))
+                                  (tls-policy-config pol)
+                                  #f))
+                     (ctx (make-c2s-context
                            (config-domain cfg)
                            (lambda (user password)
                              (verify-password st (config-domain cfg) user password))
                            metrics #f #f
                            (lambda (event . args)
                              (apply hook-emit! hooks 'sync event args))
-                           (let ((pol (tls-policy (config-tls-cert-file cfg)
-                                                 (config-tls-key-file cfg))))
-                             (if (and pol (tls-policy-available? pol))
-                                 (tls-policy-config pol)
-                                 #f))
-                           st)))
+                           tls-cfg
+                           st
+                           (list (cons 'tls (if tls-cfg #t #f))
+                                 (cons 'xmpp-host (config-xmpp-host cfg))
+                                 (cons 'channel-binding #f)
+                                 (cons 'allow-plaintext
+                                       (or (config-allow-plaintext cfg)
+                                           (not tls-cfg)))
+                                 (cons 'scram-verifier
+                                       (lambda (mech domain user)
+                                         (scram-verifier-load st domain user mech)))
+                                 (cons 'scram-generate
+                                       (lambda (mech domain user pass)
+                                         (scram-verifier-store st domain user pass mech)))))))
                 ;; 组件化启动/停止：c2s 带占位 drain（真正排空在途 stanza 留 T-ROOT-014）
                 (supervisor-register-component! sup "c2s"
                   (lambda () (start-listener ctx (config-xmpp-host cfg)
@@ -232,8 +246,12 @@
                        (guard (e ((dbi-error? e)
                                   (say (string-append "用户已存在: " (car args)))
                                   #f))
-                         (create-account st (config-domain cfg) (car args)
-                                         (opt-value "--password" args))
+                         (let ((pass (opt-value "--password" args)))
+                           (create-account st (config-domain cfg) (car args) pass)
+                           (scram-verifier-store st (config-domain cfg) (car args)
+                                                 pass "SCRAM-SHA-256")
+                           (scram-verifier-store st (config-domain cfg) (car args)
+                                                 pass "SCRAM-SHA-1"))
                          (say (string-append "已创建用户: " (car args)))
                          #t)))))
               ((string=? sub "disable-user")

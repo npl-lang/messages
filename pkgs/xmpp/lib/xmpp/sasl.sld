@@ -77,9 +77,10 @@
 
     (define (advertise-sasl . maybe-ctx)
       (let ((ctx (if (null? maybe-ctx) #f (car maybe-ctx))))
-        (list 'mechanisms
-              (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))
-              (map (lambda (m) (list 'mechanism m)) (sasl-mechanisms ctx)))))
+        (append
+          (list 'mechanisms
+                (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-sasl")))
+          (map (lambda (m) (list 'mechanism m)) (sasl-mechanisms ctx)))))
 
     ;; sasl-step : mechanism data verify-proc -> (values continue? response-SXML)
     ;; PLAIN: 解码 base64，按 NUL 分成 authzid/user/pass；verify-proc 校验 user/pass。

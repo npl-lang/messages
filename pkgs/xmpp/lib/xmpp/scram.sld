@@ -200,7 +200,7 @@
             ((and plus? (not cbind-bv))
              (string=? gs2 "y,,"))
             ((not plus?)
-             (string=? gs2 "n,,"))
+             (or (string=? gs2 "n,,") (string=? gs2 "y,,")))
             (else #f)))
 
     ;; ---- 有状态服务端步骤机（供 c2s 接线）----
@@ -229,11 +229,11 @@
 
     (define (scram-challenge msg)
       (list 'challenge (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))
-            msg))
+            (base64-encode (string->utf8 msg))))
 
     (define (scram-success verifier)
       (list 'success (list '@ (list 'xmlns "urn:ietf:params:xml:ns:xmpp-sasl"))
-            verifier))
+            (base64-encode (string->utf8 verifier))))
 
     ;; scram-server-step : server base64-data -> (values status response-SXML)
     (define (scram-server-step srv data)
@@ -280,7 +280,9 @@
                                     (string=? cb-plain
                                       (string-append "n,,ssl-server-end-point="
                                                    (base64-encode cbind-expected))))
-                               (and cb-plain (string=? cb-plain "n,,"))))
+                               (and cb-plain
+                                    (or (string=? cb-plain "n,,")
+                                        (string=? cb-plain "y,,")))))
                     (p-pos (substr-index decoded ",p="))
                     (final-wo (and p-pos (substring decoded 0 p-pos))))
                (if (or (not cb-ok) (not nonce) (not proof) (not final-wo)

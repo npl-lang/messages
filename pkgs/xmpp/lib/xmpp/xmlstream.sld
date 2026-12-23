@@ -2,7 +2,7 @@
   ;; XMPP 增量 XML 流解析器（T-XMPP-001 / XD §1.1）。
   (export make-stream-parser make-limits default-limits stream-parser?
           feed! next-stanza reset-parser! stream-close
-          stream-open stream-id stream-to stream-version stream-xmlns stream-closed?
+          stream-open stream-id stream-to stream-version stream-xmlns stream-closed? stream-open-count
           xmpp-stream-error? xmpp-stream-error-condition)
   (import (scheme base)
           (scheme char)
@@ -42,7 +42,7 @@
                       (pick 'domain "localhost"))))
 
     (define-record-type <stream-parser>
-      (%make-parser limits buf queue sid to version xmlns closed?) stream-parser?
+      (%make-parser limits buf queue sid to version xmlns closed? open-count) stream-parser?
       (limits parser-limits)
       (buf parser-buf parser-buf-set!)
       (queue parser-queue parser-queue-set!)
@@ -50,11 +50,12 @@
       (to stream-to stream-to-set!)
       (version stream-version stream-version-set!)
       (xmlns stream-xmlns stream-xmlns-set!)
-      (closed? stream-closed? stream-closed-set!))
+      (closed? stream-closed? stream-closed-set!)
+      (open-count stream-open-count stream-open-count-set!))
 
     (define (make-stream-parser . maybe-limits)
       (let ((lim (if (null? maybe-limits) default-limits (car maybe-limits))))
-        (%make-parser lim "" '() #f #f #f #f #f)))
+        (%make-parser lim "" '() #f #f #f #f #f 0)))
 
     (define (starts-with? s prefix)
       (and (>= (string-length s) (string-length prefix))
@@ -151,7 +152,8 @@
         (stream-id-set! parser (assq-ref 'id h))
         (stream-to-set! parser (assq-ref 'to h))
         (stream-version-set! parser (assq-ref 'version h))
-        (stream-xmlns-set! parser (assq-ref 'xmlns h))))
+        (stream-xmlns-set! parser (assq-ref 'xmlns h))
+        (stream-open-count-set! parser (+ (stream-open-count parser) 1))))
 
     ;; step-tag：处理下一个标签，返回 (values end new-depth) 或 #f
     (define (step-tag s lt depth max-depth max-attrs)

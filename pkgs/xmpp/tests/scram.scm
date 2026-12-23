@@ -105,9 +105,9 @@
   (let-values (((st1 resp1) (scram-server-step srv (base64-encode (string->utf8 c1)))))
     (test-equal "TC-E2E-021 server-first challenge" 'challenge st1)
     (test-assert "TC-E2E-021 challenge has server nonce"
-                 (string-contains (caddr resp1)
+                 (string-contains (utf8->string (base64-decode (caddr resp1)))
                                   "%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0"))
-    (let* ((sf (caddr resp1))
+    (let* ((sf (utf8->string (base64-decode (caddr resp1))))
            (bare (scram-first-bare c1))
            (vals (call-with-values
                    (lambda ()
@@ -119,7 +119,7 @@
                     (scram-server-step srv (base64-encode (string->utf8 final-msg)))))
         (test-equal "TC-E2E-021 success" 'success st2)
         (test-equal "TC-E2E-021 ServerSignature v=" (string-append "v=" expected-sig)
-                    (caddr resp2)))))
+                    (utf8->string (base64-decode (caddr resp2)))))))
   ;; 同一 nonce 重放：抛 nonce-replay
   (let ((cond (test-caught
                 (lambda ()
