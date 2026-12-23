@@ -5,6 +5,7 @@
   (libraries
     ((auth argon2)      "lib/auth/argon2.sld")
     ((auth account)     "lib/auth/account.sld")
-    ((auth scram-store) "lib/auth/scram-store.sld"))
-  (tests "tests/argon2.scm" "tests/account.scm" "tests/scram-store.scm")
+    ((auth scram-store) "lib/auth/scram-store.sld")
+    ((auth verify)      "lib/auth/verify.sld"))
+  (tests "tests/argon2.scm" "tests/account.scm" "tests/scram-store.scm" "tests/verify.scm")
   (dependencies (path "../storage")))
